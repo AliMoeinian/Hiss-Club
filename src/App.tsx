@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { LandingPage } from './pages/LandingPage';
 const WriterPage = React.lazy(() =>
   import('./pages/WriterPage').then((m) => ({ default: m.WriterPage })),
@@ -12,21 +12,23 @@ import type { LocalProfile } from './types';
 
 const PAGE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
+// Pure opacity transition on root wrapper avoids re-rasterizing fixed layers & blur headers.
+// A dedicated GPU-composited ink bar handles the directional enter/exit motion cleanly at 60fps.
 const PageStage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <motion.div
-    initial={{ opacity: 0, y: 18, scale: 0.992 }}
-    animate={{ opacity: 1, y: 0, scale: 1 }}
-    exit={{ opacity: 0, y: -14, scale: 0.992 }}
-    transition={{ duration: 0.34, ease: PAGE_EASE }}
+    initial={{ opacity: 0 }}
+    animate={{ opacity: 1 }}
+    exit={{ opacity: 0 }}
+    transition={{ duration: 0.22, ease: PAGE_EASE }}
     className="relative min-h-screen"
   >
-    {/* Subtle quiet-ink sweep line on every page enter/load */}
     <motion.div
       aria-hidden="true"
-      initial={{ scaleX: 1, opacity: 0.85 }}
+      initial={{ scaleX: 1, opacity: 0.9 }}
       animate={{ scaleX: 0, opacity: 0 }}
-      transition={{ duration: 0.72, ease: PAGE_EASE }}
-      className="no-print pointer-events-none fixed top-0 inset-x-0 h-[2.5px] z-[120] origin-right bg-[var(--accent)]"
+      exit={{ scaleX: 1, opacity: 0.7 }}
+      transition={{ duration: 0.45, ease: PAGE_EASE }}
+      className="no-print pointer-events-none fixed top-0 inset-x-0 h-[2.5px] z-[120] origin-right bg-[var(--accent)] will-change-transform"
     />
     {children}
   </motion.div>
@@ -52,7 +54,7 @@ function AppRoutes() {
   const viewKey = `${location.pathname}:${profile ? 'writer' : 'landing'}`;
 
   return (
-    <AnimatePresence mode="wait" initial>
+    <AnimatePresence mode="wait" initial={false}>
       <Routes location={location} key={viewKey}>
         <Route
           path="/"
@@ -130,21 +132,19 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <BrowserRouter>
-        <Boundary>
-          <React.Suspense
-            fallback={
-              <div role="status" className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--bg)] text-[var(--ink-muted)]">
-                <div className="w-8 h-[2px] rounded-full bg-[var(--accent)] animate-pulse" />
-                <span className="text-xs font-medium">در حال آماده‌سازی اتاق نوشتن…</span>
-              </div>
-            }
-          >
-            <AppRoutes />
-          </React.Suspense>
-        </Boundary>
-      </BrowserRouter>
-    </MotionConfig>
+    <BrowserRouter>
+      <Boundary>
+        <React.Suspense
+          fallback={
+            <div role="status" className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--bg)] text-[var(--ink-muted)]">
+              <div className="w-8 h-[2px] rounded-full bg-[var(--accent)] animate-pulse" />
+              <span className="text-xs font-medium">در حال آماده‌سازی اتاق نوشتن…</span>
+            </div>
+          }
+        >
+          <AppRoutes />
+        </React.Suspense>
+      </Boundary>
+    </BrowserRouter>
   );
 }

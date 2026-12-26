@@ -741,8 +741,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           isChromeDimmed ? 'opacity-20 hover:opacity-100' : 'opacity-100'
         }`}
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg) 90%, transparent)',
-          backdropFilter: 'blur(8px)',
+          backgroundColor: 'color-mix(in srgb, var(--bg) 96%, transparent)',
         }}
       >
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">

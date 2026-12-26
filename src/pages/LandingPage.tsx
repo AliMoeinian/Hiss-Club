@@ -29,10 +29,48 @@ const TYPEWRITER_LINES = [
   'مقاله، پایان‌نامه و یادداشت‌هایت، تمیز و ماندگار.',
 ];
 
+/* Isolated memoized typewriter so ticking characters never re-renders LandingPage! */
+const HeroTypewriter: React.FC = React.memo(() => {
+  const [lineIdx, setLineIdx] = useState(0);
+  const [charCount, setCharCount] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const full = TYPEWRITER_LINES[lineIdx];
+    const delay = deleting ? 26 : charCount === full.length ? 2000 : 52;
+    const t = window.setTimeout(() => {
+      if (!deleting && charCount < full.length) {
+        setCharCount((c) => c + 1);
+      } else if (!deleting && charCount === full.length) {
+        setDeleting(true);
+      } else if (deleting && charCount > 0) {
+        setCharCount((c) => c - 1);
+      } else {
+        setDeleting(false);
+        setLineIdx((i) => (i + 1) % TYPEWRITER_LINES.length);
+      }
+    }, delay);
+    return () => window.clearTimeout(t);
+  }, [charCount, deleting, lineIdx]);
+
+  return (
+    <div className="mt-6 h-10 sm:h-12 flex items-center justify-center">
+      <p className="text-base sm:text-xl text-[var(--ink-muted)] font-medium inline-flex items-center gap-0.5">
+        <span>{TYPEWRITER_LINES[lineIdx].slice(0, charCount)}</span>
+        <span
+          aria-hidden="true"
+          className="inline-block w-[2px] h-5 sm:h-6 bg-[var(--accent)] animate-pulse"
+        />
+      </p>
+    </div>
+  );
+});
+HeroTypewriter.displayName = 'HeroTypewriter';
+
 /* ============================================================================
    Live Animated Demo 1: Drag-and-Drop References Auto-Renumbering
    ============================================================================ */
-const ReferenceSwapDemo: React.FC = () => {
+const ReferenceSwapDemo: React.FC = React.memo(() => {
   const [swapped, setSwapped] = useState(false);
 
   useEffect(() => {
@@ -116,12 +154,13 @@ const ReferenceSwapDemo: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+ReferenceSwapDemo.displayName = 'ReferenceSwapDemo';
 
 /* ============================================================================
    Live Animated Demo 2: Smart Persian Polish Morph
    ============================================================================ */
-const PolishDemo: React.FC = () => {
+const PolishDemo: React.FC = React.memo(() => {
   const [polished, setPolished] = useState(false);
 
   useEffect(() => {
@@ -202,12 +241,13 @@ const PolishDemo: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+PolishDemo.displayName = 'PolishDemo';
 
 /* ============================================================================
    Minimal Auto-Cycling Persian Font Showcase (name changes + text morphs)
    ============================================================================ */
-const FontShowcase: React.FC = () => {
+const FontShowcase: React.FC = React.memo(() => {
   const [idx, setIdx] = useState(0);
   const current = PERSIAN_FONTS[idx];
 
@@ -254,7 +294,8 @@ const FontShowcase: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+FontShowcase.displayName = 'FontShowcase';
 
 /* ============================================================================
    Live Animated Demo 3: Interactive Table Styles Carousel
@@ -278,7 +319,7 @@ const TABLE_SLIDES = [
   },
 ];
 
-const TableShowcaseCard: React.FC = () => {
+const TableShowcaseCard: React.FC = React.memo(() => {
   const [slideIdx, setSlideIdx] = useState(0);
   const slide = TABLE_SLIDES[slideIdx];
 
@@ -412,7 +453,8 @@ const TableShowcaseCard: React.FC = () => {
       </div>
     </motion.div>
   );
-};
+});
+TableShowcaseCard.displayName = 'TableShowcaseCard';
 
 /* ============================================================================
    Main Animated Landing Page
@@ -421,28 +463,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
   const [nameInput, setNameInput] = useState(existingName || '');
   const [nameModalOpen, setNameModalOpen] = useState(false);
   useDialogFocus(nameModalOpen,()=>setNameModalOpen(false))
-  const [lineIdx, setLineIdx] = useState(0);
-  const [charCount, setCharCount] = useState(0);
-  const [deleting, setDeleting] = useState(false);
-
-  // Smooth typewriter cycle in Hero
-  useEffect(() => {
-    const full = TYPEWRITER_LINES[lineIdx];
-    const delay = deleting ? 26 : charCount === full.length ? 2000 : 52;
-    const t = window.setTimeout(() => {
-      if (!deleting && charCount < full.length) {
-        setCharCount((c) => c + 1);
-      } else if (!deleting && charCount === full.length) {
-        setDeleting(true);
-      } else if (deleting && charCount > 0) {
-        setCharCount((c) => c - 1);
-      } else {
-        setDeleting(false);
-        setLineIdx((i) => (i + 1) % TYPEWRITER_LINES.length);
-      }
-    }, delay);
-    return () => window.clearTimeout(t);
-  }, [charCount, deleting, lineIdx]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -462,7 +482,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
   return (
     <div className="paper-grain min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)]">
       {/* Minimal Header */}
-      <header className="sticky top-0 z-30 h-16 px-5 sm:px-8 max-w-6xl w-full mx-auto flex items-center justify-between bg-[var(--bg)]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 h-16 px-5 sm:px-8 max-w-6xl w-full mx-auto flex items-center justify-between bg-[var(--bg)]/94 border-b border-transparent">
         <BrandLogo size="md" animated showTag />
         <button
           type="button"
@@ -565,16 +585,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             هم برای مقاله‌ها و پایان‌نامه‌های علمی.
           </p>
 
-          {/* LIVE TYPEWRITER SENTENCE */}
-          <div className="mt-6 h-10 sm:h-12 flex items-center justify-center">
-            <p className="text-base sm:text-xl text-[var(--ink-muted)] font-medium inline-flex items-center gap-0.5">
-              <span>{TYPEWRITER_LINES[lineIdx].slice(0, charCount)}</span>
-              <span
-                aria-hidden="true"
-                className="inline-block w-[2px] h-5 sm:h-6 bg-[var(--accent)] animate-pulse"
-              />
-            </p>
-          </div>
+          {/* LIVE TYPEWRITER SENTENCE (isolated component — zero full-page re-renders!) */}
+          <HeroTypewriter />
 
           {/* 1-Field Local Name Entry (local-first — zero password/phone!) */}
           <motion.form

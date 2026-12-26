@@ -88,9 +88,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           stroke="var(--ink)"
           strokeWidth="2.2"
           strokeLinecap="round"
-          initial={animated ? { pathLength: 0.7 } : undefined}
-          animate={animated ? { pathLength: [0.7, 1, 1, 0.7] } : undefined}
-          transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+          animate={animated ? { opacity: [0.68, 1, 0.68] } : undefined}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
         />
 
         {/* Left: sleek horizontal calligraphy / fountain-pen nib pointing left (RTL writing!) */}
