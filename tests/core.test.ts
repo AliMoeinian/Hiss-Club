@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'vitest';
-import { polishPersianText, countWords } from '../src/lib/persianPolish';
+import { polishPersianText, countWords, findPolishDiffRanges } from '../src/lib/persianPolish';
 import { docStructureToMarkdown } from '../src/lib/docModel';
 import { parseDocumentBlocks, renderMarkdownToHtml, stripMarkdownForCopy } from '../src/lib/markdown';
 import { exportDocToDocx } from '../src/lib/docxExport';
@@ -132,4 +132,34 @@ test('inline selection font spans polish safely, render XSS-free, strip cleanly,
     'vazirmatn',
   );
   expect(await docx.slice(0, 2).text()).toBe('PK');
+});
+
+test('findPolishDiffRanges highlights only changed words cleanly', () => {
+  const before = 'لطفا دقت کنید که کتاب ها خواناتر می شوند.';
+  const after = polishPersianText(before, { digitStyle: 'fa' }).text;
+  const ranges = findPolishDiffRanges(before, after);
+  const highlighted = ranges.map(([s, e]) => after.slice(s, e));
+  expect(highlighted).toContain('لطفاً');
+  expect(highlighted).toContain('کتاب‌ها');
+  expect(highlighted.some((h) => h.includes('می‌شوند'))).toBe(true);
+  expect(highlighted.some((h) => h.includes('دقت'))).toBe(false);
+});
+
+test('elongated میییی prefix receives ZWNJ cleanly and stays idempotent', () => {
+  const once = polishPersianText('میییی خوام و نمییی برم', { digitStyle: 'fa' });
+  expect(once.text).toBe('میییی‌خوام و نمییی‌برم');
+  expect(once.halfSpaces).toBe(2);
+  expect(polishPersianText(once.text, { digitStyle: 'fa' }).totalChanges).toBe(0);
+});
+
+test('stripMarkdownForCopy removes bold, italic, code, font markers, and footnote syntax for Telegram paste', () => {
+  const md = 'این **متن مهم** و *مورب* با `کد` و {{font:btitr}}فونت{{/font}} است[^1].\n\n[^1]: توضیح';
+  const clean = stripMarkdownForCopy(md);
+  expect(clean).not.toContain('**');
+  expect(clean).not.toContain('*');
+  expect(clean).not.toContain('`');
+  expect(clean).not.toContain('{{font:');
+  expect(clean).not.toContain('[^1]');
+  expect(clean).toContain('این متن مهم و مورب با کد و فونت است¹.');
+  expect(clean).toContain('1. توضیح');
 });

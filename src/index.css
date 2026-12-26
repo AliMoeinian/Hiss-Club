@@ -567,7 +567,8 @@ section.hiss-footnotes .hiss-fn-num {
   }
 }
 
-[role="dialog"] { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain }
+[role="dialog"]:not(.hiss-drawer) { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain }
+[role="dialog"].hiss-drawer { max-height: none; overscroll-behavior: contain }
 :focus-visible:not([contenteditable]) { outline: 2px solid var(--accent); outline-offset: 3px }
 [contenteditable] { scroll-margin-block: 6rem; overflow-wrap: anywhere }
 @media (prefers-reduced-motion: reduce) {
@@ -581,5 +582,33 @@ section.hiss-footnotes .hiss-fn-num {
 }
 
 ::highlight(hiss-sentence) { background-color: var(--accent-soft); color: var(--ink) }
+
+@keyframes hiss-polish-fade {
+  0% {
+    background-color: rgba(245, 184, 65, 0.62);
+    box-shadow: inset 0 -2px 0 rgba(184, 93, 50, 0.85);
+  }
+  70% {
+    background-color: rgba(245, 184, 65, 0.42);
+    box-shadow: inset 0 -2px 0 rgba(184, 93, 50, 0.6);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+mark.hiss-polish-mark {
+  background-color: rgba(245, 184, 65, 0.48);
+  color: inherit;
+  border-radius: 5px;
+  padding: 0 1px;
+  animation: hiss-polish-fade 3s ease forwards;
+}
+
+[data-theme="night"] mark.hiss-polish-mark {
+  background-color: rgba(223, 165, 78, 0.38);
+  color: var(--ink);
+}
 
 .quiet-prose .long-run { display: block; }

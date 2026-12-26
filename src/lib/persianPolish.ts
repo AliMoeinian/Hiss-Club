@@ -275,9 +275,9 @@ export function polishPersianText(
 
   // 5. Smart Persian ZWNJ (نیم‌فاصله)
   if (cfg.fixHalfSpaces) {
-    // Spaced می / نمی prefixes
+    // Spaced می / نمی prefixes (also supports elongated expressive forms like «میییی خوام» → «میییی‌خوام»)
     text = text.replace(
-      /(^|[\s«(\uE001])(ن?می)\s+([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})/g,
+      /(^|[\s«(\uE001])(ن?می+)\s+([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})/g,
       (_, pre, pfx, word) => {
         halfSpaces++;
         return `${pre}${pfx}${ZWNJ}${word}`;
@@ -455,4 +455,77 @@ export function detectQuickIssues(text: string): number {
   if (!text.trim()) return 0;
   const dry = polishPersianText(text, { digitStyle: 'keep' });
   return dry.totalChanges + dry.repeatedWords.length;
+}
+
+/**
+ * Compute plain-text character ranges [start, end] in `after` that changed from `before`.
+ * Uses a bounded lookahead token scan so multi-word merges (e.g. "می شود" -> "می‌شود")
+ * highlight cleanly at O(N) cost without hanging on long documents.
+ */
+export function findPolishDiffRanges(before: string, after: string): Array<[number, number]> {
+  const stripVisible = (s: string) =>
+    s
+      .replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '')
+      .replace(/\[\^[^\]]+\]/g, '')
+      .replace(/\[@[^\]]+\]/g, '')
+      .replace(/\*\*|\*/g, '');
+  const a = stripVisible(before);
+  const b = stripVisible(after);
+  if (a === b || !b) return [];
+  if (b.length > 20000) {
+    let s = 0;
+    while (s < a.length && s < b.length && a[s] === b[s]) s++;
+    let ea = a.length;
+    let eb = b.length;
+    while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) {
+      ea--;
+      eb--;
+    }
+    return eb > s ? [[s, eb]] : [];
+  }
+  const tokenize = (str: string) => {
+    const out: Array<{ text: string; start: number; end: number }> = [];
+    const re = /\S+/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(str)) !== null) out.push({ text: m[0], start: m.index, end: m.index + m[0].length });
+    return out;
+  };
+  const ta = tokenize(a);
+  const tb = tokenize(b);
+  const ranges: Array<[number, number]> = [];
+  let i = 0;
+  let j = 0;
+  const lookahead = 6;
+  while (j < tb.length) {
+    if (i < ta.length && ta[i].text === tb[j].text) {
+      i++;
+      j++;
+      continue;
+    }
+    // Try bounded re-sync
+    let foundI = -1;
+    let foundJ = -1;
+    for (let d = 1; d <= lookahead && foundI === -1; d++) {
+      for (let di = 0; di <= d; di++) {
+        const dj = d - di;
+        if (i + di < ta.length && j + dj < tb.length && ta[i + di].text === tb[j + dj].text) {
+          foundI = i + di;
+          foundJ = j + dj;
+          break;
+        }
+      }
+    }
+    if (foundI === -1) {
+      ranges.push([tb[j].start, tb[j].end]);
+      if (i < ta.length) i++;
+      j++;
+      continue;
+    }
+    if (foundJ > j) {
+      ranges.push([tb[j].start, tb[foundJ - 1].end]);
+    }
+    i = foundI;
+    j = foundJ;
+  }
+  return ranges;
 }

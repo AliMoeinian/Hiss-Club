@@ -379,3 +379,32 @@ test('A07 structural delete undo and A08 local export badge', async ({ page }) =
   await expect(dialog).toContainText('وضعیت: محلی');
   await expect(dialog).toContainText('UndoDoc');
 });
+
+test('sentence focus mode applies inline font to active sentence without manual selection', async ({ page }) => {
+  await enter(page);
+  await create(page, 'Sentence Focus Font');
+  await body(page).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('جمله اول ثابت است. جمله دوم فعال می‌شود.');
+  // Switch focus mode off -> paragraph -> sentence
+  await page.locator('button[title="حالت سکون (Ctrl+Shift+F)"]').click();
+  await page.locator('button[title="حالت سکون (Ctrl+Shift+F)"]').click();
+  // Place collapsed caret inside the second sentence
+  await page.evaluate(() => {
+    const el = document.querySelector('[contenteditable=true]')!;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const node = walker.nextNode()!;
+    const idx = node.textContent!.indexOf('فعال');
+    const range = document.createRange();
+    range.setStart(node, idx);
+    range.collapse(true);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await page.locator('button[title="تغییر فونت متن انتخاب‌شده"]').click();
+  await page.getByRole('menuitem', { name: /B Zar/ }).click();
+  await expect(page.locator('[data-font-id="bzar"]').first()).toContainText('جمله دوم فعال می‌شود.');
+  await expect(page.locator('[data-font-id="bzar"]').first()).not.toContainText('جمله اول');
+});

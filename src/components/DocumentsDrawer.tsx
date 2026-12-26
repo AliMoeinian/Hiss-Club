@@ -92,10 +92,10 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            role="dialog" aria-modal="true" aria-label="نوشته‌های من" tabIndex={-1} className="no-print fixed top-0 right-0 bottom-0 z-50 w-full max-w-[330px] flex flex-col border-l border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl"
+            role="dialog" aria-modal="true" aria-label="نوشته‌های من" tabIndex={-1} className="hiss-drawer no-print fixed inset-y-0 right-0 z-50 h-[100dvh] w-full max-w-[330px] flex flex-col border-l border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl"
           >
             {/* Header */}
-            <div className="px-5 h-16 flex items-center justify-between border-b border-[var(--border)]">
+            <div className="shrink-0 px-5 h-16 flex items-center justify-between border-b border-[var(--border)]">
               <span className="text-sm font-bold text-[var(--ink)]">نوشته‌های من</span>
               <div className="flex items-center gap-1">
                 <button
@@ -119,7 +119,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
             </div>
 
             {/* Search */}
-            <div className="px-4 py-3 border-b border-[var(--border)]">
+            <div className="shrink-0 px-4 py-3 border-b border-[var(--border)]">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute right-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -133,7 +133,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
             </div>
 
             {/* Doc list */}
-            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-1.5">
               {filtered.length === 0 ? (
                 <div className="py-12 text-center text-xs text-[var(--ink-muted)]">
                   نوشته‌ای پیدا نشد.
@@ -226,8 +226,8 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
               )}
             </div>
 
-            <button className="text-xs p-3 underline" onClick={onHistory}>بازیابی نسخه‌های قبلی و نوشته‌های حذف‌شده</button>
-            <div className="p-3 border-t border-[var(--border)] flex items-center gap-2">
+            <button className="shrink-0 text-xs p-3 underline cursor-pointer" onClick={onHistory}>بازیابی نسخه‌های قبلی و نوشته‌های حذف‌شده</button>
+            <div className="shrink-0 p-3 border-t border-[var(--border)] flex items-center gap-2">
               <button
                 onClick={onExportBackup}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--ink)] py-2 text-[11px] font-medium transition-colors cursor-pointer"
@@ -254,7 +254,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
                 }}
               />
             </div>
-            <div className="px-4 pb-3 text-[10px] text-[var(--ink-muted)] text-center">
+            <div className="shrink-0 px-4 pb-3 text-[10px] text-[var(--ink-muted)] text-center">
               همه نوشته‌ها فقط در مرورگر شما ذخیره می‌شوند.
             </div>
           </motion.aside>

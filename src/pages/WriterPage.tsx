@@ -30,6 +30,8 @@ import {
   IndentIncrease,
   IndentDecrease,
   Type,
+  LogOut,
+  ListTree,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { RichBlockEditor, type RichBlockEditorHandle } from '../components/RichBlockEditor';
@@ -47,6 +49,7 @@ import {
   countWords,
   detectQuickIssues,
   estimateReadingMinutes,
+  findPolishDiffRanges,
   polishPersianText,
   toPersianDigits,
 } from '../lib/persianPolish';
@@ -90,6 +93,7 @@ interface WriterPageProps {
   profile: LocalProfile;
   onRenameProfile: (name: string) => void;
   onResetAccount: () => void;
+  onExitToLanding?: () => void;
 }
 
 const MEASURE_CLASS: Record<MeasureWidth, string> = {
@@ -115,6 +119,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   profile,
   onRenameProfile,
   onResetAccount,
+  onExitToLanding,
 }) => {
   const navigate = useNavigate();
   const [settings,setSettings]=useState(loadSettings)
@@ -133,6 +138,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
+  const [sectionPickerOpen, setSectionPickerOpen] = useState(false);
   const [selectionFont, setSelectionFont] = useState<FontFamilyId | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -145,6 +151,12 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     restoreDoc?: WritingDoc;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [polishHighlights, setPolishHighlights] = useState<{
+    nonce: number;
+    byNodeId: Record<string, Array<[number, number]>>;
+  } | null>(null);
+  const [polishTitleFlash, setPolishTitleFlash] = useState(false);
+  const polishHighlightTimerRef = useRef<number | null>(null);
 
   const [sprintSec, setSprintSec] = useState<number | null>(null);
   const [sprintRunning, setSprintRunning] = useState(false);
@@ -480,9 +492,15 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     };
 
     const nextTitle = run(prevTitle);
+    const diffByNodeId: Record<string, Array<[number, number]>> = {};
     const nextNodes: DocNode[] = prevNodes.map((n) => {
       if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote') {
-        return { ...n, text: run(n.text) };
+        const polished = run(n.text);
+        if (polished !== n.text) {
+          const ranges = findPolishDiffRanges(n.text, polished);
+          if (ranges.length) diffByNodeId[n.id] = ranges;
+        }
+        return { ...n, text: polished };
       }
       if (n.type === 'image') return { ...n, caption: run(n.caption) };
       if (n.type === 'table') {
@@ -513,6 +531,17 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
     const md = docStructureToMarkdown(nextNodes, nextFootnotes, nextRefs);
     library.checkpoints.current.push(activeDoc);
+    if (Object.keys(diffByNodeId).length || nextTitle !== prevTitle) {
+      if (Object.keys(diffByNodeId).length) {
+        setPolishHighlights({ nonce: Date.now(), byNodeId: diffByNodeId });
+      }
+      if (nextTitle !== prevTitle) setPolishTitleFlash(true);
+      if (polishHighlightTimerRef.current) window.clearTimeout(polishHighlightTimerRef.current);
+      polishHighlightTimerRef.current = window.setTimeout(() => {
+        setPolishHighlights(null);
+        setPolishTitleFlash(false);
+      }, 3100);
+    }
     setDocs((prev) =>
       prev.map((d) =>
         d.id === activeDoc.id
@@ -626,7 +655,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       const applied = editorHandleRef.current?.execFont(fontId) ?? false;
       setFontPickerOpen(false);
       if (!applied) {
-        showToast('ابتدا بخشی از متن را انتخاب کنید.');
+        showToast('ابتدا بخشی از متن را انتخاب کنید (یا در حالت سکون جمله روی جمله کلیک کنید).');
         return;
       }
       setSelectionFont(fontId);
@@ -636,6 +665,13 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     },
     [showToast],
   );
+
+  const handleSafeExit = useCallback(async () => {
+    if (await library.flush()) {
+      if (onExitToLanding) onExitToLanding();
+      else navigate('/welcome');
+    }
+  }, [library, onExitToLanding, navigate]);
 
   const toggleFullscreen = async () => {
     try {
@@ -648,8 +684,9 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fontPickerOpen) {
+      if (e.key === 'Escape' && (fontPickerOpen || sectionPickerOpen)) {
         setFontPickerOpen(false);
+        setSectionPickerOpen(false);
         return;
       }
       if(e.isComposing || document.querySelector('[role="dialog"]') || library.busy)return
@@ -677,7 +714,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cycleFocusScope, handlePolish, showToast,library.busy]);
+  }, [cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
 
   const wordCount = useMemo(() => countWords(activeDoc.content || ''), [activeDoc.content]);
   const charCount = (activeDoc.content || '').length;
@@ -696,8 +733,8 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   );
 
   const renderedHtml = useMemo(
-    () => previewMode ? renderMarkdownToHtml(activeDoc.content || '', imagesMap) : '',
-    [activeDoc.content, imagesMap,previewMode],
+    () => previewMode ? renderMarkdownToHtml(activeDoc.content || '', imagesMap, { numberedSections: docMode === 'article' }) : '',
+    [activeDoc.content, imagesMap, previewMode, docMode],
   );
 
   const toggleSprint = () => {
@@ -843,10 +880,21 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           <button
             onClick={() => setAccountOpen(true)}
             title={`حساب محلی: ${profile.name}`}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-2 sm:px-2.5 sm:py-1.5 text-[11px] font-bold text-[var(--ink)] transition-colors cursor-pointer shrink-0 mr-0.5"
+            aria-label={`حساب محلی: ${profile.name}`}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-1.5 sm:px-2.5 sm:py-1.5 text-[11px] font-bold text-[var(--ink)] transition-colors cursor-pointer shrink-0 mr-0.5"
           >
             <User className="w-3.5 h-3.5 text-[var(--accent)]" />
             <span className="hidden md:inline max-w-[78px] truncate">{profile.name}</span>
+          </button>
+
+          <button
+            onClick={() => void handleSafeExit()}
+            title="خروج به صفحه اصلی (نوشته‌ها ذخیره می‌مانند)"
+            aria-label="خروج به صفحه اصلی"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] p-1.5 sm:px-2.5 sm:py-1.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">خروج</span>
           </button>
         </div>
       </header>
@@ -895,6 +943,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                         : d,
                     ),
                   );
+                  setPolishHighlights(null);
                   setToast(null);
                 }}
                 className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-0.5 font-bold cursor-pointer hover:opacity-80"
@@ -961,10 +1010,11 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                 }}
                 style={{
                   opacity: settings.focusScope !== 'off' ? 0.2 : 1,
-                  transition: 'opacity 0.28s ease',
+                  transition: 'opacity 0.28s ease, background-color 0.5s ease',
+                  backgroundColor: polishTitleFlash ? 'rgba(245, 184, 65, 0.35)' : 'transparent',
                 }}
                 aria-label="عنوان نوشته" placeholder="عنوان..."
-                className="font-editor w-full bg-transparent outline-none text-right text-2xl sm:text-[32px] font-bold leading-snug text-[var(--ink)] placeholder:text-[var(--ink-faint)] mb-6"
+                className="font-editor w-full rounded-xl bg-transparent outline-none text-right text-2xl sm:text-[32px] font-bold leading-snug text-[var(--ink)] placeholder:text-[var(--ink-faint)] mb-6"
               />
 
               <RichBlockEditor
@@ -978,7 +1028,11 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                 focusScope={settings.focusScope}
                 typewriterMode={settings.typewriterMode}
                 fontScale={settings.fontScale}
-                onChange={updateStructure}
+                polishHighlights={polishHighlights}
+                onChange={(n, f, r) => {
+                  if (polishHighlights) setPolishHighlights(null);
+                  updateStructure(n, f, r);
+                }}
                 onStructuralDelete={handleStructuralDelete}
                 onRequestAddReference={openReferenceModal}
                 onPasteImage={handlePasteImage}
@@ -1046,6 +1100,31 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
               <Quote className="w-[15px] h-[15px] sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">منبع</span>
             </button>
+
+            {docMode === 'article' && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  editorHandleRef.current?.captureSelection();
+                }}
+                onClick={() => {
+                  setFontPickerOpen(false);
+                  setSectionPickerOpen((v) => !v);
+                }}
+                title="افزودن یا تغییر سطح بخش مقاله (۱ / ۱.۱ / ۱.۱.۱)"
+                aria-label="بخش‌های مقاله"
+                aria-expanded={sectionPickerOpen}
+                className={`inline-flex items-center gap-1 rounded-full p-1.5 sm:px-2 sm:py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
+                  sectionPickerOpen
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                }`}
+              >
+                <ListTree className="w-[15px] h-[15px] sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">بخش</span>
+              </button>
+            )}
 
             <span className="w-px h-3.5 sm:h-4 bg-[var(--border)] mx-0.5 sm:mx-1 shrink-0" />
 
@@ -1176,7 +1255,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             >
               <div className="flex items-center justify-between mb-2 px-1">
                 <span className="text-[11px] font-bold text-[var(--ink)]">
-                  فونت بخش انتخاب‌شده
+                  {settings.focusScope === 'sentence' ? 'فونت بخش انتخاب‌شده / جمله فعال' : 'فونت بخش انتخاب‌شده'}
                 </span>
                 <button
                   type="button"
@@ -1214,6 +1293,72 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                   );
                 })}
               </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Upward Article Section Picker (strictly Article Mode!) */}
+      <AnimatePresence>
+        {!previewMode && docMode === 'article' && sectionPickerOpen && (
+          <>
+            <div
+              onClick={() => setSectionPickerOpen(false)}
+              className="no-print fixed inset-0 z-30"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              role="menu"
+              aria-label="انتخاب سطح بخش مقاله"
+              className="no-print fixed bottom-[92px] left-1/2 -translate-x-1/2 z-40 w-[260px] max-w-[92vw] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-2.5 shadow-2xl space-y-1"
+            >
+              <div className="px-2 py-1 text-[11px] font-bold text-[var(--ink)]">
+                ساختار بخش‌های مقاله
+              </div>
+              {[
+                { level: 1 as const, badge: '۱', title: 'بخش اصلی', hint: 'مثلاً: ۱ مقدمه' },
+                { level: 2 as const, badge: '۱.۱', title: 'زیربخش', hint: 'مثلاً: ۱.۱ بیان مسئله' },
+                { level: 3 as const, badge: '۱.۱.۱', title: 'زیربخش فرعی', hint: 'مثلاً: ۱.۱.۱ اهداف جزئی' },
+              ].map((s) => (
+                <button
+                  key={s.level}
+                  type="button"
+                  role="menuitem"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    editorHandleRef.current?.insertOrConvertSection(s.level);
+                    setSectionPickerOpen(false);
+                    showToast(`بخش سطح ${toPersianDigits(s.level)} (${s.title}) تنظیم شد.`);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-right hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-[var(--ink)]">{s.title}</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{s.hint}</div>
+                  </div>
+                  <span
+                    dir="ltr"
+                    className="rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] px-2 py-0.5 text-[11px] font-bold shrink-0"
+                  >
+                    {s.badge}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  editorHandleRef.current?.insertOrConvertSection('paragraph');
+                  setSectionPickerOpen(false);
+                }}
+                className="w-full rounded-xl px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border-t border-[var(--border)] mt-1 cursor-pointer"
+              >
+                بازگشت به متن عادی
+              </button>
             </motion.div>
           </>
         )}
@@ -1392,7 +1537,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         onExportBackup={library.backup}
         onDeleteAllNotes={()=>void library.clear(false)}
         onResetAccount={()=>void library.clear(true)}
-        onOpenLanding={async()=>{if(await library.flush())navigate('/welcome')}}
+        onOpenLanding={handleSafeExit}
       />
     </div>
   );

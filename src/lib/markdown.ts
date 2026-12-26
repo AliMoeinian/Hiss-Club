@@ -442,17 +442,41 @@ function renderInlineHtml(
 export function renderMarkdownToHtml(
   source: string,
   imagesMap: Record<string, StoredImage> = {},
+  options: { numberedSections?: boolean } = {},
 ): string {
   const { blocks, footnotes, references } = parseDocumentBlocks(source);
   const fnMap = new Map<string, FootnoteItem>(footnotes.map((f) => [f.key, f]));
   const refNums = new Set<string>(references.map((r) => r.num));
   const parts: string[] = [];
+  let sec1 = 0;
+  let sec2 = 0;
+  let sec3 = 0;
 
   for (const b of blocks) {
     switch (b.type) {
-      case 'heading':
-        parts.push(`<h${b.level}>${renderInlineHtml(b.text, fnMap, refNums)}</h${b.level}>`);
+      case 'heading': {
+        let prefix = '';
+        if (options.numberedSections) {
+          if (b.level === 1) {
+            sec1++;
+            sec2 = 0;
+            sec3 = 0;
+            prefix = `<span dir="ltr" style="color:var(--accent);margin-left:0.45rem;font-weight:700">${toPersianDigits(sec1)}</span>`;
+          } else if (b.level === 2) {
+            if (sec1 === 0) sec1 = 1;
+            sec2++;
+            sec3 = 0;
+            prefix = `<span dir="ltr" style="color:var(--accent);margin-left:0.45rem;font-weight:700">${toPersianDigits(sec1)}.${toPersianDigits(sec2)}</span>`;
+          } else {
+            if (sec1 === 0) sec1 = 1;
+            if (sec2 === 0) sec2 = 1;
+            sec3++;
+            prefix = `<span dir="ltr" style="color:var(--accent);margin-left:0.45rem;font-weight:600">${toPersianDigits(sec1)}.${toPersianDigits(sec2)}.${toPersianDigits(sec3)}</span>`;
+          }
+        }
+        parts.push(`<h${b.level}>${prefix}${renderInlineHtml(b.text, fnMap, refNums)}</h${b.level}>`);
         break;
+      }
       case 'paragraph':
         parts.push(`<p>${b.lines.map((ln) => renderInlineHtml(ln, fnMap, refNums)).join('<br />')}</p>`);
         break;
@@ -593,23 +617,48 @@ export function renderMarkdownToHtml(
 
 export function stripMarkdownForCopy(source: string): string {
   const { blocks, footnotes, references } = parseDocumentBlocks(source);
-  const clean = (s: string) => stripFontMarkers(s);
+  const fnMap = new Map<string, FootnoteItem>(footnotes.map((f) => [f.key, f]));
+  const toSuper = (n: string) =>
+    n.replace(/[0-9]/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]);
+  const clean = (s: string) =>
+    stripFontMarkers(s)
+      .replace(/\[\^([^\]]+)\]/g, (_, key: string) => {
+        const fn = fnMap.get(key.trim());
+        return fn ? toSuper(fn.enNumber) : '';
+      })
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1');
   const out: string[] = [];
   for (const b of blocks) {
     if (b.type === 'heading' || b.type === 'blockquote') out.push(clean(b.text));
     else if (b.type === 'paragraph') out.push(clean(b.lines.join('\n')));
-    else if (b.type === 'list') out.push(b.items.map((x, idx) => (b.ordered ? `${idx + 1}. ${clean(x)}` : `• ${clean(x)}`)).join('\n'));
-    else if (b.type === 'hr') out.push('────────');
+    else if (b.type === 'list') {
+      const items = b.nestedItems || b.items.map((t) => ({ text: t, level: 0 as const, ordered: b.ordered }));
+      const counters = [0, 0, 0];
+      out.push(
+        items
+          .map((it) => {
+            for (let k = it.level + 1; k < 3; k++) counters[k] = 0;
+            counters[it.level]++;
+            const pad = '  '.repeat(it.level);
+            const marker = it.ordered ? `${counters[it.level]}. ` : it.level === 0 ? '• ' : it.level === 1 ? '◦ ' : '▪ ';
+            return `${pad}${marker}${clean(it.text)}`;
+          })
+          .join('\n'),
+      );
+    } else if (b.type === 'hr') out.push('────────');
     else if (b.type === 'image' && b.caption) out.push(`[شکل ${toPersianDigits(b.figureNum)}: ${clean(b.caption)}]`);
     else if (b.type === 'table') {
       const cap = b.table.caption ? `جدول ${toPersianDigits(b.tableNum)}: ${clean(b.table.caption)}\n` : '';
       const summary = (b.table as ParsedTable & {_computedSummary?: string[]})._computedSummary;
       const rows = [b.table.headers, ...b.table.rows, ...(summary ? [summary] : [])];
-      out.push(cap + rows.map(row=>row.map(clean).join(' | ')).join('\n'));
+      out.push(cap + rows.map((row) => row.map(clean).join(' | ')).join('\n'));
     }
   }
   if (references.length > 0) {
-    out.push('منابع\n' + references.map(r=>'['+r.num+'] '+clean(r.text)).join('\n'));
+    out.push('منابع\n' + references.map((r) => '[' + r.num + '] ' + clean(r.text)).join('\n'));
   }
   if (footnotes.length > 0) {
     out.push('────────\n' + footnotes.map((f) => `${f.enNumber}. ${clean(f.text)}`).join('\n'));

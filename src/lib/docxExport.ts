@@ -120,6 +120,10 @@ export async function exportDocToDocx(doc: WritingDoc, fontId: FontFamilyId): Pr
   const fnMap = new Map<string, FootnoteItem>(footnotes.map((f) => [f.key, f]));
 
   const children: Array<Paragraph | Table> = [];
+  const numberedSections = doc.docMode === 'article';
+  let sec1 = 0;
+  let sec2 = 0;
+  let sec3 = 0;
 
   // Title
   if (doc.title.trim()) {
@@ -155,13 +159,46 @@ export async function exportDocToDocx(doc: WritingDoc, fontId: FontFamilyId): Pr
           : b.level === 2
           ? HeadingLevel.HEADING_2
           : HeadingLevel.HEADING_3;
+      let secPrefix = '';
+      if (numberedSections) {
+        if (b.level === 1) {
+          sec1++;
+          sec2 = 0;
+          sec3 = 0;
+          secPrefix = `${toPersianDigits(sec1)} `;
+        } else if (b.level === 2) {
+          if (sec1 === 0) sec1 = 1;
+          sec2++;
+          sec3 = 0;
+          secPrefix = `${toPersianDigits(sec1)}.${toPersianDigits(sec2)} `;
+        } else {
+          if (sec1 === 0) sec1 = 1;
+          if (sec2 === 0) sec2 = 1;
+          sec3++;
+          secPrefix = `${toPersianDigits(sec1)}.${toPersianDigits(sec2)}.${toPersianDigits(sec3)} `;
+        }
+      }
       children.push(
         new Paragraph({
           heading,
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { before: 260, after: 120 },
-          children: buildTextRuns(b.text, fontName, size, fnMap, { bold: true }),
+          children: [
+            ...(secPrefix
+              ? [
+                  new TextRun({
+                    text: secPrefix,
+                    bold: true,
+                    font: { ascii: fontName, hAnsi: fontName, cs: fontName },
+                    size,
+                    color: 'B85D32',
+                    rightToLeft: false,
+                  }),
+                ]
+              : []),
+            ...buildTextRuns(b.text, fontName, size, fnMap, { bold: true }),
+          ],
         }),
       );
     } else if (b.type === 'paragraph') {

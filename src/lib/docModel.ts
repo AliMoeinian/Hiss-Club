@@ -252,3 +252,34 @@ export function ensureDocStructure(doc: WritingDoc): {
   const parsed = markdownToDocStructure(doc.content || '');
   return { ...parsed, references: parsed.references.length ? parsed.references : doc.references || [] };
 }
+
+/**
+ * Compute hierarchical academic section numbers (e.g. "1", "1.1", "1.2", "1.1.1")
+ * strictly for Article Mode heading blocks. Never mutates heading text.
+ */
+export function computeSectionNumberMap(nodes: DocNode[]): Map<string, string> {
+  const map = new Map<string, string>();
+  let l1 = 0;
+  let l2 = 0;
+  let l3 = 0;
+  for (const n of nodes) {
+    if (n.type !== 'heading') continue;
+    if (n.level === 1) {
+      l1++;
+      l2 = 0;
+      l3 = 0;
+      map.set(n.id, String(l1));
+    } else if (n.level === 2) {
+      if (l1 === 0) l1 = 1;
+      l2++;
+      l3 = 0;
+      map.set(n.id, `${l1}.${l2}`);
+    } else {
+      if (l1 === 0) l1 = 1;
+      if (l2 === 0) l2 = 1;
+      l3++;
+      map.set(n.id, `${l1}.${l2}.${l3}`);
+    }
+  }
+  return map;
+}

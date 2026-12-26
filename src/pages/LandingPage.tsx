@@ -517,7 +517,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
                   <BrandLogo size="sm" animated />
                 </div>
                 <h2 className="text-base font-bold text-[var(--ink)]">
-                  به اتاق نوشتن خوش آمدی
+                  به هیس! خوش آمدی
                 </h2>
                 <p className="text-xs text-[var(--ink-muted)] mt-1 mb-4">
                   نام و نوشته‌ها فقط در این مرورگر می‌مانند. برای انتقال یا نگهداری، پشتیبان بگیر.
@@ -577,7 +577,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             transition={{ delay: 0.08 }}
             className="font-display text-5xl sm:text-6xl lg:text-[72px] leading-[1.15] text-[var(--ink)]"
           >
-            در سکوت، <span className="text-[var(--accent)]">بنویس</span>.
+            در سکوت <span className="text-[var(--accent)]">بنویس</span>
           </motion.h1>
 
           <p className="mt-4 max-w-xl mx-auto text-sm sm:text-base leading-8 text-[var(--ink)]/85 font-medium">
@@ -611,7 +611,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
               type="submit"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--ink)] text-[var(--bg)] px-6 py-3 text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
             >
-              {existingName ? 'ادامه نوشتن' : 'ورود به اتاق نوشتن'}
+              {existingName ? 'ادامه نوشتن' : 'شروع نوشتن'}
               <ArrowLeft className="w-4 h-4" />
             </button>
           </motion.form>

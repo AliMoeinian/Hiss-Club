@@ -101,7 +101,7 @@ export const SharedNotePage: React.FC = () => {
       <footer className="no-print max-w-[720px] w-full mx-auto px-5 sm:px-8 pb-10 pt-6 border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
         <span>نوشته‌شده در سکوت، با هیس!</span>
         <Link to="/" className="hover:text-[var(--ink)] underline underline-offset-4">
-          اتاق نوشتن خودت را باز کن
+          نوشتن خودت را شروع کن
         </Link>
       </footer>
     </div>

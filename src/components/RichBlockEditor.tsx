@@ -28,7 +28,7 @@ import type {
 import { getFontOption, isFontFamilyId } from '../lib/fonts';
 import { scanTableFigureMentions } from '../lib/autoRefCheck';
 import { computeColumnMath, MATH_OP_LABELS } from '../lib/tableMath';
-import { getOrderedFootnotes, getReferenceNumMap, makeNodeId } from '../lib/docModel';
+import { computeSectionNumberMap, getOrderedFootnotes, getReferenceNumMap, makeNodeId } from '../lib/docModel';
 import { toPersianDigits } from '../lib/persianPolish';
 
 export interface RichBlockEditorHandle {
@@ -41,6 +41,7 @@ export interface RichBlockEditorHandle {
   execFormat: (cmd: 'bold' | 'italic' | 'ul' | 'ol' | 'indent' | 'outdent') => void;
   execFont: (fontId: FontFamilyId | null) => boolean;
   getSelectionFont: () => FontFamilyId | null;
+  insertOrConvertSection: (level: 1 | 2 | 3 | 'paragraph') => void;
 }
 
 interface RichBlockEditorProps {
@@ -52,6 +53,7 @@ interface RichBlockEditorProps {
   focusScope: FocusScope;
   typewriterMode: boolean;
   fontScale: FontScale;
+  polishHighlights?: { nonce: number; byNodeId: Record<string, Array<[number, number]>> } | null;
   onChange: (nodes: DocNode[], footnotes: FootnoteEntry[], references: ReferenceEntry[]) => void;
   onStructuralDelete?: (
     label: string,
@@ -299,6 +301,60 @@ function renderEditableDom(
   }
 }
 
+function clearPolishMarks(el: HTMLElement): void {
+  const marks = el.querySelectorAll('mark.hiss-polish-mark');
+  if (!marks.length) return;
+  marks.forEach((m) => {
+    const parent = m.parentNode;
+    if (!parent) return;
+    while (m.firstChild) parent.insertBefore(m.firstChild, m);
+    parent.removeChild(m);
+  });
+  el.normalize();
+}
+
+function applyPolishMarks(el: HTMLElement, spans: Array<[number, number]>): void {
+  clearPolishMarks(el);
+  if (!spans.length) return;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const textNodes: Array<{ node: Text; start: number; end: number }> = [];
+  let pos = 0;
+  for (let tn = walker.nextNode(); tn; tn = walker.nextNode()) {
+    const t = tn as Text;
+    const len = t.textContent?.length ?? 0;
+    textNodes.push({ node: t, start: pos, end: pos + len });
+    pos += len;
+  }
+  const cuts: Array<{ node: Text; from: number; to: number }> = [];
+  for (const [s, e] of spans) {
+    for (const entry of textNodes) {
+      if (entry.end <= s || entry.start >= e) continue;
+      const from = Math.max(0, s - entry.start);
+      const to = Math.min(entry.end, e) - entry.start;
+      if (to > from) cuts.push({ node: entry.node, from, to });
+    }
+  }
+  // Already sorted descending by `from` — walk forward so earlier DOM offsets never shift!
+  cuts.sort((a, b) => (a.node === b.node ? b.from - a.from : 0));
+  for (const { node, from, to } of cuts) {
+    if (!node.isConnected) continue;
+    const len = node.textContent?.length ?? 0;
+    if (from < 0 || to > len || to <= from) continue;
+    const range = document.createRange();
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    const mark = document.createElement('mark');
+    mark.className = 'hiss-polish-mark';
+    try {
+      range.surroundContents(mark);
+    } catch {
+      const frag = range.extractContents();
+      mark.appendChild(frag);
+      range.insertNode(mark);
+    }
+  }
+}
+
 /* ============================================================================
    Single Editable Text Block (Paragraph / Heading / Blockquote)
    ============================================================================ */
@@ -397,6 +453,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
   const handleInput = () => {
     const el = ref.current;
     if (!el) return;
+    clearPolishMarks(el);
     const next = serializeEditable(el);
 
     if (node.type === 'paragraph') {
@@ -567,6 +624,7 @@ const EditableTableBlock: React.FC<{
   onDelete: () => void;
   onFocus: () => void;
 }> = ({ table, tableNum, isDimmed, canMoveUp, canMoveDown, onMove, onChange, onDelete, onFocus }) => {
+  const [focusedCell, setFocusedCell] = useState<{ r: number; c: number } | null>(null);
   const style = table.style || 'latex';
   const isLatex = style === 'latex';
   const isNormal = style === 'normal';
@@ -709,6 +767,55 @@ const EditableTableBlock: React.FC<{
             <Calculator className="w-3 h-3" />
             محاسبات
           </button>
+
+          {/* Calm badge inserter for focused cell (no per-cell hover jitter!) */}
+          <span
+            className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface-subtle)] px-1 py-0.5"
+            title="ابتدا روی سلول مورد نظر کلیک کنید، سپس تیک یا ضربدر بزنید"
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!focusedCell) return;
+                const { r, c } = focusedCell;
+                onChange({
+                  ...table,
+                  rows: table.rows.map((row, ri) =>
+                    ri === r
+                      ? table.headers.map((_, ci) => (ci === c ? (row[ci] === '✓' ? '' : '✓') : row[ci] || ''))
+                      : row,
+                  ),
+                });
+              }}
+              disabled={!focusedCell}
+              title="درج/حذف تیک (✓) در سلول فعال"
+              className="w-5 h-5 rounded-md hover:bg-[#2F6653]/15 text-[#2F6653] text-[11px] font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            >
+              ✓
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!focusedCell) return;
+                const { r, c } = focusedCell;
+                onChange({
+                  ...table,
+                  rows: table.rows.map((row, ri) =>
+                    ri === r
+                      ? table.headers.map((_, ci) => (ci === c ? (row[ci] === '✗' ? '' : '✗') : row[ci] || ''))
+                      : row,
+                  ),
+                });
+              }}
+              disabled={!focusedCell}
+              title="درج/حذف ضربدر (✗) در سلول فعال"
+              className="w-5 h-5 rounded-md hover:bg-[#B84032]/15 text-[#B84032] text-[11px] font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            >
+              ✗
+            </button>
+          </span>
 
           <button
             type="button"
@@ -872,7 +979,9 @@ const EditableTableBlock: React.FC<{
                       {r[cIdx] === '✓' ? (
                         <button
                           type="button"
-                          onClick={() =>
+                          onFocus={() => setFocusedCell({ r: rIdx, c: cIdx })}
+                          onClick={() => {
+                            setFocusedCell({ r: rIdx, c: cIdx });
                             onChange({
                               ...table,
                               rows: table.rows.map((row, ri) =>
@@ -880,17 +989,21 @@ const EditableTableBlock: React.FC<{
                                   ? table.headers.map((_, ci) => (ci === cIdx ? '✗' : row[ci] || ''))
                                   : row,
                               ),
-                            })
-                          }
+                            });
+                          }}
                           title="کلیک برای تغییر به ✗"
-                          className="mx-auto w-6 h-6 rounded-full bg-[#2F6653]/14 text-[#2F6653] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80"
+                          className={`mx-auto w-6 h-6 rounded-full bg-[#2F6653]/14 text-[#2F6653] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80 ${
+                            focusedCell?.r === rIdx && focusedCell?.c === cIdx ? 'ring-2 ring-[var(--accent)]/40' : ''
+                          }`}
                         >
                           ✓
                         </button>
                       ) : r[cIdx] === '✗' ? (
                         <button
                           type="button"
-                          onClick={() =>
+                          onFocus={() => setFocusedCell({ r: rIdx, c: cIdx })}
+                          onClick={() => {
+                            setFocusedCell({ r: rIdx, c: cIdx });
                             onChange({
                               ...table,
                               rows: table.rows.map((row, ri) =>
@@ -898,69 +1011,35 @@ const EditableTableBlock: React.FC<{
                                   ? table.headers.map((_, ci) => (ci === cIdx ? '' : row[ci] || ''))
                                   : row,
                               ),
-                            })
-                          }
+                            });
+                          }}
                           title="کلیک برای پاک کردن"
-                          className="mx-auto w-6 h-6 rounded-full bg-[#B84032]/12 text-[#B84032] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80"
+                          className={`mx-auto w-6 h-6 rounded-full bg-[#B84032]/12 text-[#B84032] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80 ${
+                            focusedCell?.r === rIdx && focusedCell?.c === cIdx ? 'ring-2 ring-[var(--accent)]/40' : ''
+                          }`}
                         >
                           ✗
                         </button>
                       ) : (
-                        <>
-                          <input
-                            type="text"
-                            dir="rtl"
-                            value={r[cIdx] || ''}
-                            onChange={(e) =>
-                              onChange({
-                                ...table,
-                                rows: table.rows.map((row, ri) =>
-                                  ri === rIdx
-                                    ? table.headers.map((_, ci) => (ci === cIdx ? e.target.value : row[ci] || ''))
-                                    : row,
-                                ),
-                              })
-                            }
-                            placeholder="—"
-                            className="flex-1 min-w-0 bg-transparent text-right px-2 py-1 outline-none focus:bg-[var(--surface-subtle)] rounded text-[var(--ink)] placeholder:text-[var(--ink-faint)]"
-                          />
-                          <span className="no-print inline-flex sm:hidden sm:group-hover/cell:inline-flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChange({
-                                  ...table,
-                                  rows: table.rows.map((row, ri) =>
-                                    ri === rIdx
-                                      ? table.headers.map((_, ci) => (ci === cIdx ? '✓' : row[ci] || ''))
-                                      : row,
-                                  ),
-                                })
-                              }
-                              title="درج تیک شیک (✓)"
-                              className="w-4 h-4 rounded-full bg-[#2F6653]/12 text-[#2F6653] text-[10px] font-bold flex items-center justify-center cursor-pointer"
-                            >
-                              ✓
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChange({
-                                  ...table,
-                                  rows: table.rows.map((row, ri) =>
-                                    ri === rIdx
-                                      ? table.headers.map((_, ci) => (ci === cIdx ? '✗' : row[ci] || ''))
-                                      : row,
-                                  ),
-                                })
-                              }
-                              title="درج ضربدر شیک (✗)"
-                              className="w-4 h-4 rounded-full bg-[#B84032]/12 text-[#B84032] text-[10px] font-bold flex items-center justify-center cursor-pointer"
-                            >
-                              ✗
-                            </button>
-                          </span>
-                        </>
+                        <input
+                          type="text"
+                          dir="rtl"
+                          value={r[cIdx] || ''}
+                          onFocus={() => setFocusedCell({ r: rIdx, c: cIdx })}
+                          onClick={() => setFocusedCell({ r: rIdx, c: cIdx })}
+                          onChange={(e) =>
+                            onChange({
+                              ...table,
+                              rows: table.rows.map((row, ri) =>
+                                ri === rIdx
+                                  ? table.headers.map((_, ci) => (ci === cIdx ? e.target.value : row[ci] || ''))
+                                  : row,
+                              ),
+                            })
+                          }
+                          placeholder="—"
+                          className="w-full min-w-0 bg-transparent text-right px-2 py-1 outline-none focus:bg-[var(--surface-subtle)] rounded text-[var(--ink)] placeholder:text-[var(--ink-faint)]"
+                        />
                       )}
                     </div>
                     </td>
@@ -1056,6 +1135,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       focusScope,
       typewriterMode,
       fontScale,
+      polishHighlights,
       onChange,
       onStructuralDelete,
       onRequestAddReference,
@@ -1098,6 +1178,91 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       [nodes, footnotes],
     );
     const refNumById = useMemo(() => getReferenceNumMap(references), [references]);
+    const sectionNumById = useMemo(
+      () => (docMode === 'article' ? computeSectionNumberMap(nodes) : new Map<string, string>()),
+      [docMode, nodes],
+    );
+    const sectionOutline = useMemo(
+      () =>
+        docMode === 'article'
+          ? nodes.flatMap((n) =>
+              n.type === 'heading'
+                ? [{ id: n.id, level: n.level, num: sectionNumById.get(n.id) || '', title: n.text.replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '').trim() }]
+                : [],
+            )
+          : [],
+      [docMode, nodes, sectionNumById],
+    );
+
+    const getSentenceRange = useCallback(
+      (block: HTMLElement, caretNode: Node, caretOffset: number): Range | null => {
+        if (!block.contains(caretNode)) return null;
+        const prefix = document.createRange();
+        prefix.selectNodeContents(block);
+        prefix.setEnd(caretNode, caretOffset);
+        const offset = prefix.toString().length;
+        const text = block.textContent ?? '';
+        if (!text.trim()) return null;
+        let start = 0;
+        let end = text.length;
+        for (const match of text.matchAll(/[.!?؟؛\n]+(?:\s|$)/g)) {
+          const boundary = match.index! + match[0].length;
+          if (boundary >= offset) {
+            end = boundary;
+            break;
+          }
+          start = boundary;
+        }
+        while (end > start && /\s/.test(text[end - 1])) end--;
+        while (start < end && /\s/.test(text[start])) start++;
+        if (end <= start) return null;
+
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let pos = 0;
+        let startNode: Node | null = null;
+        let startOff = 0;
+        let endNode: Node | null = null;
+        let endOff = 0;
+        for (let node = walker.nextNode(); node && pos <= end; node = walker.nextNode()) {
+          const len = node.textContent?.length ?? 0;
+          const next = pos + len;
+          if (!startNode && next > start) {
+            startNode = node;
+            startOff = Math.max(0, start - pos);
+          }
+          if (next >= end && end > pos) {
+            endNode = node;
+            endOff = Math.min(len, end - pos);
+            break;
+          }
+          pos = next;
+        }
+        if (!startNode || !endNode) return null;
+        const range = document.createRange();
+        range.setStart(startNode, startOff);
+        range.setEnd(endNode, endOff);
+        return range.collapsed ? null : range;
+      },
+      [],
+    );
+
+    // Highlight words changed by Persian Polish with real <mark> tags (works in ALL browsers + fades smoothly!)
+    useEffect(() => {
+      if (!polishHighlights || !Object.keys(polishHighlights.byNodeId).length) {
+        editableRefs.current.forEach((el) => clearPolishMarks(el));
+        return;
+      }
+      // Run after TextBlock's renderEditableDom effect commits the polished DOM text
+      const raf = requestAnimationFrame(() => {
+        for (const [nodeId, spans] of Object.entries(polishHighlights.byNodeId)) {
+          const block = editableRefs.current.get(nodeId);
+          if (block && spans.length) applyPolishMarks(block, spans);
+        }
+      });
+      return () => {
+        cancelAnimationFrame(raf);
+      };
+    }, [polishHighlights]);
 
     // Highlight the active sentence without rewriting the editable DOM or moving the caret.
     useEffect(()=>{
@@ -1107,36 +1272,13 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
         const selection=window.getSelection()
         const block=editableRefs.current.get(activeNodeId)
         if(!selection?.focusNode||!block?.contains(selection.focusNode))return
-        const prefix=document.createRange()
-        prefix.selectNodeContents(block)
-        prefix.setEnd(selection.focusNode,selection.focusOffset)
-        const offset=prefix.toString().length
-        const text=block.textContent??''
-        let start=0,end=text.length
-        for(const match of text.matchAll(/[.!?؟؛\n]+(?:\s|$)/g)){
-          const boundary=match.index!+match[0].length
-          if(boundary>=offset){end=boundary;break}
-          start=boundary
-        }
-        const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT)
-        const ranges:Range[]=[]
-        let pos=0
-        for(let node=walker.nextNode();node&&pos<end;node=walker.nextNode()){
-          const next=pos+(node.textContent?.length??0)
-          if(next>start){
-            const range=document.createRange()
-            range.setStart(node,Math.max(0,start-pos))
-            range.setEnd(node,Math.min(next,end)-pos)
-            ranges.push(range)
-          }
-          pos=next
-        }
-        CSS.highlights.set('hiss-sentence',new Highlight(...ranges))
+        const range=getSentenceRange(block,selection.focusNode,selection.focusOffset)
+        if(range)CSS.highlights.set('hiss-sentence',new Highlight(range))
       }
       update()
       document.addEventListener('selectionchange',update)
       return ()=>{CSS.highlights.delete('hiss-sentence');document.removeEventListener('selectionchange',update)}
-    },[activeNodeId,focusScope,nodes])
+    },[activeNodeId,focusScope,nodes,getSentenceRange])
 
     // Continuously record latest valid caret Range inside any editable block!
     useEffect(() => {
@@ -1312,8 +1454,13 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
         if (saved && el.contains(saved.range.commonAncestorContainer)) {
           const sel = window.getSelection();
           if (sel) {
+            let nextRange = saved.range.cloneRange();
+            if ((cmd === 'bold' || cmd === 'italic') && nextRange.collapsed && focusScope === 'sentence') {
+              const sentenceRange = getSentenceRange(el, nextRange.startContainer, nextRange.startOffset);
+              if (sentenceRange) nextRange = sentenceRange;
+            }
             sel.removeAllRanges();
-            sel.addRange(saved.range.cloneRange());
+            sel.addRange(nextRange);
           }
         }
         if (cmd === 'bold') document.execCommand('bold');
@@ -1360,8 +1507,16 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
         const targetId = saved?.nodeId || activeNodeId;
         const el = targetId ? editableRefs.current.get(targetId) : undefined;
         if (!el || !saved || !el.contains(saved.range.commonAncestorContainer)) return false;
-        const range = saved.range.cloneRange();
-        if (range.collapsed) return false;
+        let range = saved.range.cloneRange();
+        if (range.collapsed) {
+          if (focusScope === 'sentence') {
+            const sentenceRange = getSentenceRange(el, range.startContainer, range.startOffset);
+            if (!sentenceRange) return false;
+            range = sentenceRange;
+          } else {
+            return false;
+          }
+        }
         el.focus();
         const unwrapNestedFonts = (root: ParentNode) => {
           root.querySelectorAll('span[data-font-id]').forEach((inner) => {
@@ -1436,6 +1591,29 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
           updateNode(targetId, { ...currentNode, text: nextText });
         }
         return true;
+      },
+      insertOrConvertSection: (level) => {
+        const targetId = savedRangeRef.current?.nodeId || activeNodeId;
+        const targetIdx = nodes.findIndex((n) => n.id === targetId);
+        if (level === 'paragraph') {
+          if (targetIdx < 0) return;
+          const target = nodes[targetIdx];
+          if (target.type === 'heading') {
+            updateNode(target.id, { id: target.id, type: 'paragraph', text: target.text });
+          }
+          return;
+        }
+        const target = targetIdx >= 0 ? nodes[targetIdx] : null;
+        if (target && (target.type === 'paragraph' || target.type === 'heading' || target.type === 'blockquote')) {
+          updateNode(target.id, { id: target.id, type: 'heading', level, text: target.text });
+          window.setTimeout(() => editableRefs.current.get(target.id)?.focus(), 15);
+          return;
+        }
+        const newH: DocNode = { id: makeNodeId('h'), type: 'heading', level, text: '' };
+        const insertAt = targetIdx >= 0 ? targetIdx + 1 : nodes.length;
+        onChange([...nodes.slice(0, insertAt), newH, ...nodes.slice(insertAt)], footnotes, references);
+        setActiveNodeId(newH.id);
+        window.setTimeout(() => editableRefs.current.get(newH.id)?.focus(), 20);
       },
     }));
 
@@ -1516,6 +1694,42 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
           typewriterMode ? 'pt-[26vh] pb-[56vh]' : 'pb-36'
         }`}
       >
+        {/* Compact Article Mode Outline Strip (ONLY shown in article mode with headings!) */}
+        {docMode === 'article' && sectionOutline.length > 0 && (
+          <nav
+            aria-label="فهرست بخش‌های مقاله"
+            className="no-print mb-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/85 px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]"
+          >
+            <span className="font-bold text-[var(--ink-muted)] shrink-0">بخش‌ها:</span>
+            {sectionOutline.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => {
+                  const el = editableRefs.current.get(sec.id);
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.focus();
+                    setActiveNodeId(sec.id);
+                  }
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer ${
+                  sec.level === 1
+                    ? 'font-bold text-[var(--ink)]'
+                    : sec.level === 2
+                    ? 'text-[var(--ink)]/85'
+                    : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                <span dir="ltr" className="text-[var(--accent)] font-bold">
+                  {toPersianDigits(sec.num)}
+                </span>
+                <span className="truncate max-w-[140px]">{sec.title || 'بدون عنوان'}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+
         {/* Whisper Rule-Based Warning Banner when prose mentions a removed/shifted table or figure */}
         {refWarnings.length > 0 && (
           <div className="no-print mb-5 rounded-2xl border border-[#D49B35]/35 bg-[#D49B35]/10 px-4 py-2.5 flex items-start justify-between gap-3 text-xs text-[#6B4A0C]">
@@ -1668,15 +1882,65 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
             }
 
             const nodeWarnings = warningsByNode.get(node.id);
+            const secNum = docMode === 'article' && node.type === 'heading' ? sectionNumById.get(node.id) : undefined;
             return (
               <div
                 key={node.id}
-                className={
+                className={`${
                   nodeWarnings && nodeWarnings.length > 0
                     ? 'no-print-border rounded-xl border-r-2 border-[#D49B35] bg-[#D49B35]/6 pr-2.5 -mr-2.5'
                     : ''
-                }
+                } ${secNum ? 'group/sec flex items-start gap-2.5' : ''}`}
               >
+                {secNum && (
+                  <div
+                    contentEditable={false}
+                    className={`select-none shrink-0 flex flex-col items-end gap-1 ${
+                      node.type === 'heading' && node.level === 1
+                        ? 'mt-7 text-xl sm:text-2xl font-bold'
+                        : node.type === 'heading' && node.level === 2
+                        ? 'mt-5.5 text-lg sm:text-xl font-bold'
+                        : 'mt-4.5 text-base sm:text-lg font-semibold'
+                    }`}
+                  >
+                    <span dir="ltr" className="text-[var(--accent)] leading-[1.45] persian-nums">
+                      {toPersianDigits(secNum)}
+                    </span>
+                    <div className="no-print opacity-0 group-hover/sec:opacity-100 group-focus-within/sec:opacity-100 transition-opacity flex items-center gap-0.5 text-[9.5px] font-medium">
+                      {([1, 2, 3] as const).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            updateNode(node.id, {
+                              ...(node as Extract<DocNode, { type: 'heading' }>),
+                              level: lvl,
+                            })
+                          }
+                          title={`سطح ${toPersianDigits(lvl)}`}
+                          className={`rounded px-1 py-0.5 cursor-pointer ${
+                            node.type === 'heading' && node.level === lvl
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                              : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {lvl === 1 ? '۱' : lvl === 2 ? '۱.۱' : '۱.۱.۱'}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => updateNode(node.id, { id: node.id, type: 'paragraph', text: node.text })}
+                        title="تبدیل به متن عادی"
+                        className="rounded px-1 py-0.5 bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+                      >
+                        متن
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className={secNum ? 'flex-1 min-w-0' : ''}>
                 <TextBlock
                   node={node}
                   fnNumById={fnNumById}
@@ -1737,6 +2001,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
                     ))}
                   </div>
                 )}
+                </div>
               </div>
             );
           })}

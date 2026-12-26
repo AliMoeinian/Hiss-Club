@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="هیس! — اتاق نوشتن ساکت فارسی">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="هیس! — در سکوت بنویس">
   <defs>
     <linearGradient id="paperBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FCF9F3"/>
@@ -53,7 +53,7 @@
       <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
       <animate attributeName="r" values="4;3.1;4" dur="2.2s" repeatCount="indefinite"/>
     </circle>
-    <text x="113" y="21" text-anchor="middle" fill="#6F675C" font-size="11.5" class="en-mono">HISSCLUB · v0.2</text>
+    <text x="113" y="21" text-anchor="middle" fill="#6F675C" font-size="11.5" class="en-mono">HISSCLUB · v0.2.1</text>
   </g>
 
   <!-- Signature Logo Mark: 3 Noise Waves -> Flat Silence Line -> Fountain Pen Nib -->
@@ -93,12 +93,12 @@
 
   <!-- Main Heading (Pure Persian RTL) -->
   <text x="600" y="206" text-anchor="middle" fill="#1E1A16" font-size="56" direction="rtl" class="fa-title">
-    <tspan>در سکوت، بنویس</tspan><tspan fill="#B85D32">.</tspan>
+    <tspan>در سکوت بنویس</tspan>
   </text>
 
   <!-- Subtitle (Pure Persian) -->
   <text x="600" y="248" text-anchor="middle" fill="#6F675C" font-size="20" direction="rtl" class="fa-sub">
-    اتاق نوشتن ساکت، مینیمال و تمام‌محلی — فقط برای زبان شیرین فارسی
+    مینیمال و تمام‌محلی — فقط برای زبان شیرین فارسی
   </text>
 
   <!-- Flowing Quiet Ink Lines (Animated Paper Strokes) -->

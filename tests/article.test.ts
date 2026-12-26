@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import {
+  computeSectionNumberMap,
   docStructureToMarkdown,
   getOrderedFootnotes,
   markdownToDocStructure,
@@ -99,4 +100,31 @@ test('plain text retains scientific values, sources, footnotes and summary', () 
     'نتیجه [1] [^1]\n\n:::table-latex A\n| A | B |\n| --- | --- |\n| P(A\\|B) | 7 |\n:::summary | a | sum 7 |\n:::\n\n[^1]: Note\n[@1]: Article';
   const text = stripMarkdownForCopy(md);
   for (const value of ['P(A|B)', 'sum 7', 'Note', '[1] Article']) expect(text).toContain(value);
+});
+
+test('article mode section numbering computes 1, 1.1, 1.2, 1.3 and 1.1.1 without mutating text', () => {
+  const nodes: DocNode[] = [
+    { id: 'h1', type: 'heading', level: 1, text: 'مقدمه' },
+    { id: 'h2a', type: 'heading', level: 2, text: 'بیان مسئله' },
+    { id: 'h3a', type: 'heading', level: 3, text: 'هدف جزئی' },
+    { id: 'h2b', type: 'heading', level: 2, text: 'ضرورت' },
+    { id: 'h2c', type: 'heading', level: 2, text: 'ساختار' },
+    { id: 'h1b', type: 'heading', level: 1, text: 'پیشینه' },
+  ];
+  const map = computeSectionNumberMap(nodes);
+  expect(map.get('h1')).toBe('1');
+  expect(map.get('h2a')).toBe('1.1');
+  expect(map.get('h3a')).toBe('1.1.1');
+  expect(map.get('h2b')).toBe('1.2');
+  expect(map.get('h2c')).toBe('1.3');
+  expect(map.get('h1b')).toBe('2');
+
+  const md = docStructureToMarkdown(nodes, []);
+  const articleHtml = renderMarkdownToHtml(md, {}, { numberedSections: true });
+  expect(articleHtml).toContain('۱.۱');
+  expect(articleHtml).toContain('۱.۲');
+  expect(articleHtml).toContain('۱.۳');
+  expect(articleHtml).toContain('۱.۱.۱');
+  const noteHtml = renderMarkdownToHtml(md);
+  expect(noteHtml).not.toContain('۱.۱');
 });
