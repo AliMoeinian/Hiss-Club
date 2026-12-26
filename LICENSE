@@ -1,0 +1,125 @@
+PROPRIETARY LICENSE — ALL RIGHTS RESERVED
+=========================================
+
+Copyright (c) 2026 Ali Moeinian (https://alimoeinian.top)
+Project: HissClub (هیس! / هیس‌کلاب)
+All rights reserved.
+
+------------------------------------------------------------------------
+1. NO LICENSE GRANTED
+------------------------------------------------------------------------
+This repository and all of its contents — including, without limitation,
+source code, software architecture, algorithms, user interface and user
+experience (UI/UX) designs, layout systems, animations, SVG artwork,
+visual assets, styling, branding, copywriting, and documentation
+(collectively, the "Work") — are strictly proprietary and confidential
+intellectual property of Ali Moeinian ("Copyright Holder").
+
+This Work is NOT open source and is NOT released under MIT, Apache, GPL,
+BSD, Creative Commons, or any other open-source or source-available
+reuse license.
+
+Except where explicitly permitted by mandatory law, NO license or right
+of any kind — express, implied, by estoppel, or otherwise — is granted
+to any person or entity under any copyright, trademark, patent, trade
+secret, or other intellectual property right.
+
+------------------------------------------------------------------------
+2. PROHIBITED ACTIONS
+------------------------------------------------------------------------
+Without the prior, express, written permission signed directly by the
+Copyright Holder, you may NOT:
+
+  a. Copy, duplicate, mirror, clone (for reuse), archive, or download
+     the Work or any portion of it for any purpose outside authorized
+     viewing.
+  b. Modify, adapt, translate, refactor, reverse-engineer, decompile,
+     or create derivative works based upon the Work, in whole or in
+     part.
+  c. Publish, republish, distribute, redistribute, share, transmit,
+     assign, sublicense, sell, rent, lease, or otherwise make the Work
+     available to any third party.
+  d. Deploy, host, self-host, run in production, integrate into another
+     product or service, or operate any public or private instance of
+     the Work or any derivative thereof, whether commercially or
+     non-commercially.
+  e. Scrape, harvest, index, or use any portion of the Work as training
+     data, fine-tuning data, evaluation data, prompt context, or input
+     for any machine-learning, artificial-intelligence, or automated
+     code-generation system.
+  f. Remove, alter, obscure, or misrepresent any copyright notice,
+     attribution, trademark, logo, or license notice included in the
+     Work.
+
+------------------------------------------------------------------------
+3. GITHUB PLATFORM TERMS EXCEPTION (LIMITED)
+------------------------------------------------------------------------
+If this repository is hosted publicly on GitHub, passive viewing of the
+repository strictly within GitHub's web interface is permitted solely
+to the extent strictly required by GitHub's Terms of Service. This
+limited platform viewing does NOT grant any right to copy, modify,
+distribute, deploy, reuse, or create derivative works of the Work.
+
+------------------------------------------------------------------------
+4. TRADEMARKS & BRAND IDENTITY
+------------------------------------------------------------------------
+The names "HissClub", "هیس!", "هیس‌کلاب", the associated animated logo
+mark, typography pairings, and visual identity are exclusive property of
+the Copyright Holder and may not be used in any manner without prior
+written consent.
+
+------------------------------------------------------------------------
+5. THIRD-PARTY DEPENDENCIES
+------------------------------------------------------------------------
+Third-party open-source packages and fonts referenced in `package.json`
+or installed separately (such as React, Vite, Tailwind CSS, Lucide,
+Framer Motion, docx, @fontsource packages, etc.) remain the property of
+their respective owners and are governed solely by their own licenses.
+This proprietary license applies strictly to the original Work created
+for HissClub.
+
+------------------------------------------------------------------------
+6. PERMISSION & LICENSING REQUESTS
+------------------------------------------------------------------------
+To request explicit written permission, commercial licensing, or any
+other authorization, you MUST contact the Copyright Holder directly at:
+
+  Website: https://alimoeinian.top
+
+Silence, lack of response, or informal discussion shall NOT be
+construed as granting permission. Any authorization is valid only when
+explicitly granted in writing by Ali Moeinian.
+
+------------------------------------------------------------------------
+7. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+------------------------------------------------------------------------
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE WORK OR ITS USE.
+
+------------------------------------------------------------------------
+8. RESERVATION OF RIGHTS & ENFORCEMENT
+------------------------------------------------------------------------
+The Copyright Holder reserves all rights not expressly granted herein
+and reserves the right to enforce these terms through all available
+legal and platform-level remedies, including takedown notices (such as
+DMCA or equivalent copyright claims) against unauthorized copies,
+deployments, or derivative works.
+
+========================================================================
+خلاصه فارسی (Persian Summary)
+========================================================================
+تمامی حقوق مادی و معنوی پروژه «هیس! / هیس‌کلاب (HissClub)» — شامل
+کدهای منبع، طراحی رابط و تجربه کاربری، انیمیشن‌ها، فایل‌های SVG،
+مستندات، لوگو و هویت بصری — متعلق به علی معینیان (https://alimoeinian.top)
+است.
+
+این پروژه متن‌باز نیست و هیچ‌گونه اجازه کپی، بازنشر، ویرایش، پیاده‌سازی،
+میزبانی عمومی یا خصوصی، استفاده تجاری یا غیرتجاری، یا استفاده برای آموزش
+مدل‌های هوش مصنوعی از کل یا بخشی از آن وجود ندارد؛ مگر با اجازه کتبی و
+مستقیم خودِ صاحب اثر. در صورت وجود هرگونه درخواست همکاری یا مجوز،
+مستقیماً از طریق https://alimoeinian.top ارتباط بگیرید.
+(در صورت تعارض، متن انگلیسی ملاک حقوقی خواهد بود.)

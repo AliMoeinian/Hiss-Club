@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="نمایش متحرک جابه‌جایی خودکار رفرنس‌ها و ویراستاری هوشمند فارسی">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FCF9F3"/>
+      <stop offset="100%" stop-color="#F6F1E6"/>
+    </linearGradient>
+    <linearGradient id="scanSweep" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B85D32" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#B85D32" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#B85D32" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="polishClip">
+      <rect x="34" y="96" width="510" height="156" rx="16"/>
+    </clipPath>
+    <style>
+      .hd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 800; }
+      .bd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 500; }
+      .tg { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1200" height="300" rx="24" fill="#F2ECE0"/>
+
+  <!-- LEFT CARD: Smart Persian Polish Sweep -->
+  <g transform="translate(0, 0)">
+    <rect x="18" y="18" width="564" height="264" rx="22" fill="url(#cardBg)" stroke="#1E1A16" stroke-opacity="0.11" stroke-width="1.5"/>
+
+    <!-- Card Header -->
+    <rect x="36" y="38" width="102" height="26" rx="13" fill="#B85D32" fill-opacity="0.12"/>
+    <text x="87" y="56" text-anchor="middle" fill="#B85D32" font-size="12" direction="rtl" class="tg">یک کلیک</text>
+    <text x="546" y="57" text-anchor="end" fill="#1E1A16" font-size="19" direction="rtl" class="hd">ویراستاری هوشمند فارسی</text>
+    <text x="546" y="80" text-anchor="end" fill="#6F675C" font-size="12.5" direction="rtl" class="bd">نیم‌فاصله، تنوین، حروف عربی، گیومه فارسی و فاصله علائم</text>
+
+    <!-- Inner Paper Area -->
+    <rect x="34" y="96" width="510" height="156" rx="16" fill="#FFFFFF" stroke="#1E1A16" stroke-opacity="0.08"/>
+
+    <!-- Draft -> Clean Lines Morphing -->
+    <g clip-path="url(#polishClip)">
+      <!-- Row 1: Before / After ZWNJ -->
+      <rect x="444" y="116" width="76" height="22" rx="11" fill="#2F6653" fill-opacity="0.11"/>
+      <text x="482" y="131" text-anchor="middle" fill="#2F6653" font-size="11.5" direction="rtl" class="tg">نیم‌فاصله</text>
+      <text x="424" y="132" text-anchor="end" fill="#1E1A16" font-size="14.5" direction="rtl" class="bd">
+        <tspan fill="#8F2A1F" opacity="1">می شود</tspan>
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.38;0.48;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+      <text x="424" y="132" text-anchor="end" fill="#2F6653" font-size="14.5" direction="rtl" class="tg" opacity="0">
+        می‌شود ← تمیز و استاندارد
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.42;0.52;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+
+      <line x1="56" y1="152" x2="522" y2="152" stroke="#1E1A16" stroke-opacity="0.07"/>
+
+      <!-- Row 2: Tanween -->
+      <rect x="444" y="164" width="76" height="22" rx="11" fill="#B85D32" fill-opacity="0.12"/>
+      <text x="482" y="179" text-anchor="middle" fill="#B85D32" font-size="11.5" direction="rtl" class="tg">تنوین</text>
+      <text x="424" y="180" text-anchor="end" fill="#8F2A1F" font-size="14.5" direction="rtl" class="bd">
+        لطفا · واقعا · مثلا
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.42;0.52;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+      <text x="424" y="180" text-anchor="end" fill="#2F6653" font-size="14.5" direction="rtl" class="tg" opacity="0">
+        لطفاً · واقعاً · مثلاً
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.46;0.56;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+
+      <line x1="56" y1="200" x2="522" y2="200" stroke="#1E1A16" stroke-opacity="0.07"/>
+
+      <!-- Row 3: Quotes & Ellipsis -->
+      <rect x="444" y="212" width="76" height="22" rx="11" fill="#1E1A16" fill-opacity="0.08"/>
+      <text x="482" y="227" text-anchor="middle" fill="#1E1A16" font-size="11.5" direction="rtl" class="tg">علائم</text>
+      <text x="424" y="228" text-anchor="end" fill="#8F2A1F" font-size="14.5" direction="rtl" class="bd">
+        "سکوت" ...  ،  کتاب ها
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.46;0.56;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+      <text x="424" y="228" text-anchor="end" fill="#2F6653" font-size="14.5" direction="rtl" class="tg" opacity="0">
+        «سکوت»… ، کتاب‌ها
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.50;0.60;0.88;1" dur="5s" repeatCount="indefinite"/>
+      </text>
+
+      <!-- Animated Terracotta Scan Beam sweeping Right -> Left -->
+      <rect x="510" y="96" width="84" height="156" fill="url(#scanSweep)">
+        <animate attributeName="x" values="550;460;-100;-100;550" keyTimes="0;0.30;0.62;0.96;1" dur="5s" repeatCount="indefinite"/>
+      </rect>
+    </g>
+
+    <!-- Status Badge pulsing when polished -->
+    <g opacity="0">
+      <rect x="52" y="114" width="110" height="24" rx="12" fill="#2F6653"/>
+      <text x="107" y="130" text-anchor="middle" fill="#FFFFFF" font-size="11" direction="rtl" class="tg">اصلاح شد ✓</text>
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.55;0.63;0.88;1" dur="5s" repeatCount="indefinite"/>
+    </g>
+  </g>
+
+  <!-- RIGHT CARD: Drag & Drop Academic Reference Auto-Renumbering -->
+  <g transform="translate(600, 0)">
+    <rect x="18" y="18" width="564" height="264" rx="22" fill="url(#cardBg)" stroke="#1E1A16" stroke-opacity="0.11" stroke-width="1.5"/>
+
+    <!-- Card Header -->
+    <rect x="36" y="38" width="110" height="26" rx="13" fill="#2F6653" fill-opacity="0.12"/>
+    <text x="91" y="56" text-anchor="middle" fill="#2F6653" font-size="12" direction="rtl" class="tg">حالت مقاله</text>
+    <text x="546" y="57" text-anchor="end" fill="#1E1A16" font-size="19" direction="rtl" class="hd">جابه‌جایی خودکار رفرنس‌ها</text>
+    <text x="546" y="80" text-anchor="end" fill="#6F675C" font-size="12.5" direction="rtl" class="bd">با درگ‌انددراپ منابع، فقط ارجاعات داخل براکت در متن آپدیت می‌شوند</text>
+
+    <!-- Prose Preview Box -->
+    <rect x="34" y="96" width="510" height="58" rx="14" fill="#FFFFFF" stroke="#1E1A16" stroke-opacity="0.08"/>
+    <text x="526" y="130" text-anchor="end" fill="#1E1A16" font-size="14" direction="rtl" class="bd">در ۹ پژوهش، اثر سکوت تأیید شد</text>
+
+    <!-- Ordinary number stays untouched note -->
+    <rect x="166" y="109" width="42" height="28" rx="7" fill="#B85D32" fill-opacity="0.14" stroke="#B85D32" stroke-opacity="0.4">
+      <animate attributeName="fill-opacity" values="0.14;0.34;0.14;0.14" keyTimes="0;0.12;0.32;1" dur="4.6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="187" y="128" text-anchor="middle" fill="#B85D32" font-size="13" class="tg">
+      [۱]
+      <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.42;0.48;0.90;1" dur="4.6s" repeatCount="indefinite"/>
+    </text>
+    <text x="187" y="128" text-anchor="middle" fill="#2F6653" font-size="13" class="tg" opacity="0">
+      [۲]
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.46;0.52;0.90;1" dur="4.6s" repeatCount="indefinite"/>
+    </text>
+
+    <rect x="112" y="109" width="42" height="28" rx="7" fill="#2F6653" fill-opacity="0.12" stroke="#2F6653" stroke-opacity="0.35">
+      <animate attributeName="fill-opacity" values="0.12;0.32;0.12;0.12" keyTimes="0;0.12;0.32;1" dur="4.6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="133" y="128" text-anchor="middle" fill="#2F6653" font-size="13" class="tg">
+      [۲]
+      <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.42;0.48;0.90;1" dur="4.6s" repeatCount="indefinite"/>
+    </text>
+    <text x="133" y="128" text-anchor="middle" fill="#B85D32" font-size="13" class="tg" opacity="0">
+      [۱]
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.46;0.52;0.90;1" dur="4.6s" repeatCount="indefinite"/>
+    </text>
+    <text x="72" y="130" text-anchor="middle" fill="#6F675C" font-size="11.5" direction="rtl" class="bd">متن:</text>
+
+    <!-- Swapping Reference Row A (moves down/up smoothly) -->
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,0;0,0;0,46;0,46;0,0" keyTimes="0;0.34;0.50;0.84;1" dur="4.6s" repeatCount="indefinite"/>
+      <rect x="34" y="166" width="510" height="38" rx="12" fill="#FFFFFF" stroke="#B85D32" stroke-opacity="0.35" stroke-width="1.2"/>
+      <circle cx="54" cy="185" r="3" fill="#B85D32" fill-opacity="0.5"/>
+      <circle cx="64" cy="185" r="3" fill="#B85D32" fill-opacity="0.5"/>
+      <text x="488" y="190" text-anchor="end" fill="#1E1A16" font-size="13" direction="rtl" class="bd">پژوهش شناختی در زمینه تمرکز و سکوت</text>
+      <rect x="500" y="173" width="32" height="24" rx="7" fill="#B85D32" fill-opacity="0.14"/>
+      <text x="516" y="190" text-anchor="middle" fill="#B85D32" font-size="12.5" class="tg">
+        ۱
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.40;0.46;0.88;1" dur="4.6s" repeatCount="indefinite"/>
+      </text>
+      <text x="516" y="190" text-anchor="middle" fill="#2F6653" font-size="12.5" class="tg" opacity="0">
+        ۲
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.44;0.50;0.88;1" dur="4.6s" repeatCount="indefinite"/>
+      </text>
+    </g>
+
+    <!-- Swapping Reference Row B (moves up/down smoothly) -->
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,0;0,0;0,-46;0,-46;0,0" keyTimes="0;0.34;0.50;0.84;1" dur="4.6s" repeatCount="indefinite"/>
+      <rect x="34" y="212" width="510" height="38" rx="12" fill="#FFFFFF" stroke="#2F6653" stroke-opacity="0.32" stroke-width="1.2"/>
+      <circle cx="54" cy="231" r="3" fill="#2F6653" fill-opacity="0.5"/>
+      <circle cx="64" cy="231" r="3" fill="#2F6653" fill-opacity="0.5"/>
+      <text x="488" y="236" text-anchor="end" fill="#1E1A16" font-size="13" direction="rtl" class="bd">معماری توجه و حافظه کاری در خواندن</text>
+      <rect x="500" y="219" width="32" height="24" rx="7" fill="#2F6653" fill-opacity="0.14"/>
+      <text x="516" y="236" text-anchor="middle" fill="#2F6653" font-size="12.5" class="tg">
+        ۲
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.40;0.46;0.88;1" dur="4.6s" repeatCount="indefinite"/>
+      </text>
+      <text x="516" y="236" text-anchor="middle" fill="#B85D32" font-size="12.5" class="tg" opacity="0">
+        ۱
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.44;0.50;0.88;1" dur="4.6s" repeatCount="indefinite"/>
+      </text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 190" width="1200" height="190" role="img" aria-label="چهار تم کاغذی هیس‌کلاب">
+  <defs>
+    <style>
+      .lb { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 700; }
+      .sb { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 500; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="190" rx="22" fill="#F2ECE0"/>
+
+  <!-- Card 1: Night -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,-5;0,0" dur="4.4s" begin="0s" repeatCount="indefinite"/>
+    <rect x="28" y="26" width="268" height="138" rx="18" fill="#151614" stroke="#DFA54E" stroke-opacity="0.35" stroke-width="1.5"/>
+    <rect x="210" y="48" width="64" height="7" rx="3.5" fill="#E8E3D9"/>
+    <rect x="112" y="68" width="162" height="5" rx="2.5" fill="#8F8A7F" fill-opacity="0.65"/>
+    <rect x="152" y="82" width="122" height="5" rx="2.5" fill="#8F8A7F" fill-opacity="0.45"/>
+    <circle cx="54" cy="134" r="7" fill="#DFA54E">
+      <animate attributeName="opacity" values="1;0.45;1" dur="2.6s" repeatCount="indefinite"/>
+    </circle>
+    <text x="274" y="139" text-anchor="end" fill="#E8E3D9" font-size="14" direction="rtl" class="lb">شبانه</text>
+    <text x="274" y="154" text-anchor="end" fill="#8F8A7F" font-size="10.5" direction="rtl" class="sb">نوشتن آرام در شب</text>
+  </g>
+
+  <!-- Card 2: Paper White -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,-5;0,0" dur="4.4s" begin="0.5s" repeatCount="indefinite"/>
+    <rect x="320" y="26" width="268" height="138" rx="18" fill="#FFFFFF" stroke="#18181B" stroke-opacity="0.14" stroke-width="1.5"/>
+    <rect x="502" y="48" width="64" height="7" rx="3.5" fill="#18181B"/>
+    <rect x="404" y="68" width="162" height="5" rx="2.5" fill="#71717A" fill-opacity="0.5"/>
+    <rect x="444" y="82" width="122" height="5" rx="2.5" fill="#71717A" fill-opacity="0.32"/>
+    <circle cx="346" cy="134" r="7" fill="#18181B"/>
+    <text x="566" y="139" text-anchor="end" fill="#18181B" font-size="14" direction="rtl" class="lb">سفید کاغذی</text>
+    <text x="566" y="154" text-anchor="end" fill="#71717A" font-size="10.5" direction="rtl" class="sb">شفاف و مناسب چاپ</text>
+  </g>
+
+  <!-- Card 3: Sage -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,-5;0,0" dur="4.4s" begin="1s" repeatCount="indefinite"/>
+    <rect x="612" y="26" width="268" height="138" rx="18" fill="#E9F0EC" stroke="#2F6653" stroke-opacity="0.28" stroke-width="1.5"/>
+    <rect x="794" y="48" width="64" height="7" rx="3.5" fill="#182923"/>
+    <rect x="696" y="68" width="162" height="5" rx="2.5" fill="#586E65" fill-opacity="0.6"/>
+    <rect x="736" y="82" width="122" height="5" rx="2.5" fill="#586E65" fill-opacity="0.4"/>
+    <circle cx="638" cy="134" r="7" fill="#2F6653"/>
+    <text x="858" y="139" text-anchor="end" fill="#182923" font-size="14" direction="rtl" class="lb">سبز آرام</text>
+    <text x="858" y="154" text-anchor="end" fill="#586E65" font-size="10.5" direction="rtl" class="sb">ملایم برای مطالعه طولانی</text>
+  </g>
+
+  <!-- Card 4: Cream (Default Active) -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,-5;0,0" dur="4.4s" begin="1.5s" repeatCount="indefinite"/>
+    <rect x="904" y="26" width="268" height="138" rx="18" fill="#F8F4EC" stroke="#B85D32" stroke-opacity="0.48" stroke-width="2"/>
+    <rect x="1086" y="48" width="64" height="7" rx="3.5" fill="#1E1A16"/>
+    <rect x="988" y="68" width="162" height="5" rx="2.5" fill="#6F675C" fill-opacity="0.6"/>
+    <rect x="1028" y="82" width="122" height="5" rx="2.5" fill="#6F675C" fill-opacity="0.4"/>
+    <circle cx="930" cy="134" r="7" fill="#B85D32">
+      <animate attributeName="r" values="7;5.8;7" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="1150" y="139" text-anchor="end" fill="#1E1A16" font-size="14" direction="rtl" class="lb">کرم گرم</text>
+    <text x="1150" y="154" text-anchor="end" fill="#6F675C" font-size="10.5" direction="rtl" class="sb">کاغذ کتاب پیش‌فرض</text>
+  </g>
+
+  <!-- Subtle travelling highlight underline across themes -->
+  <rect x="904" y="172" width="268" height="3.5" rx="1.75" fill="#B85D32" fill-opacity="0.7">
+    <animate attributeName="x" values="904;612;320;28;904" keyTimes="0;0.25;0.5;0.75;1" dur="8s" repeatCount="indefinite"/>
+    <animate attributeName="fill" values="#B85D32;#2F6653;#18181B;#DFA54E;#B85D32" keyTimes="0;0.25;0.5;0.75;1" dur="8s" repeatCount="indefinite"/>
+  </rect>
+</svg>

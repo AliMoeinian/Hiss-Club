@@ -1,0 +1,1737 @@
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  ArrowLeftRight,
+  GripVertical,
+  ChevronUp,
+  ChevronDown,
+  AlertTriangle,
+  ArrowUpDown,
+  Calculator,
+  Check,
+} from 'lucide-react';
+import type {
+  DocMode,
+  DocNode,
+  FocusScope,
+  FontScale,
+  FootnoteEntry,
+  ParsedTable,
+  ReferenceEntry,
+  RefWarning,
+  StoredImage,
+  TableMathOp,
+  TableStyle,
+} from '../types';
+import { scanTableFigureMentions } from '../lib/autoRefCheck';
+import { computeColumnMath, MATH_OP_LABELS } from '../lib/tableMath';
+import { getOrderedFootnotes, getReferenceNumMap, makeNodeId } from '../lib/docModel';
+import { toPersianDigits } from '../lib/persianPolish';
+
+export interface RichBlockEditorHandle {
+  captureSelection: () => void;
+  insertFootnoteRefAtSavedCaret: (fnId: string) => void;
+  insertReferenceCiteAtSavedCaret: (refId: string) => void;
+  insertNodeAfterActive: (node: DocNode) => void;
+  focusFirstBlock: () => void;
+  centerActiveCaretNow: () => void;
+  execFormat: (cmd: 'bold' | 'italic' | 'ul' | 'ol' | 'indent' | 'outdent') => void;
+}
+
+interface RichBlockEditorProps {
+  docMode: DocMode;
+  nodes: DocNode[];
+  footnotes: FootnoteEntry[];
+  references: ReferenceEntry[];
+  imagesMap: Record<string, StoredImage>;
+  focusScope: FocusScope;
+  typewriterMode: boolean;
+  fontScale: FontScale;
+  onChange: (nodes: DocNode[], footnotes: FootnoteEntry[], references: ReferenceEntry[]) => void;
+  onRequestAddReference: () => void;
+  onPasteImage: (file: File) => void;
+  onPasteLatexTable: (raw: string) => void;
+  onTypingActivity?: () => void;
+}
+
+const FONT_CLASS: Record<FontScale, string> = {
+  sm: 'text-[16px] leading-[2.05]',
+  md: 'text-[18.5px] leading-[2.12]',
+  lg: 'text-[21px] leading-[2.16]',
+  xl: 'text-[24px] leading-[2.2]',
+};
+
+/**
+ * Safely serialize contentEditable element back into clean Markdown + inline `[^fn_id]` & `[@ref_id]`.
+ * Preserves **bold**, *italic*, and 3-level nested bullet (`-`, `  -`, `    -`) & numbered lists!
+ */
+function serializeEditable(el: HTMLElement, listDepth = 0): string {
+  let out = '';
+  el.childNodes.forEach((child) => {
+    if (child.nodeType === Node.TEXT_NODE) {
+      out += child.textContent || '';
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const elem = child as HTMLElement;
+      const tag = elem.tagName;
+      const fnId = elem.dataset?.fnId;
+      const refId = elem.dataset?.refId;
+      if (fnId) {
+        out += `[^${fnId}]`;
+      } else if (refId) {
+        out += `[@${refId}]`;
+      } else if (tag === 'BR') {
+        out += '\n';
+      } else if (tag === 'STRONG' || tag === 'B') {
+        const inner = serializeEditable(elem, listDepth);
+        out += inner ? `**${inner}**` : '';
+      } else if (tag === 'EM' || tag === 'I') {
+        const inner = serializeEditable(elem, listDepth);
+        out += inner ? `*${inner}*` : '';
+      } else if (tag === 'UL' || tag === 'OL') {
+        const isOrdered = tag === 'OL';
+        const indent = '  '.repeat(Math.min(2, listDepth));
+        let num = 1;
+        const lines: string[] = [];
+        elem.childNodes.forEach((li) => {
+          if (li.nodeType === Node.ELEMENT_NODE && (li as HTMLElement).tagName === 'LI') {
+            const liEl = li as HTMLElement;
+            let itemText = '';
+            const nestedParts: string[] = [];
+            liEl.childNodes.forEach((sub) => {
+              if (
+                sub.nodeType === Node.ELEMENT_NODE &&
+                ((sub as HTMLElement).tagName === 'UL' || (sub as HTMLElement).tagName === 'OL')
+              ) {
+                nestedParts.push(serializeEditable(sub as HTMLElement, listDepth + 1));
+              } else {
+                const tmp = document.createElement('div');
+                tmp.appendChild(sub.cloneNode(true));
+                itemText += serializeEditable(tmp, listDepth);
+              }
+            });
+            const marker = isOrdered ? `${num++}. ` : '- ';
+            lines.push(`${indent}${marker}${itemText.replace(/\n+$/, '')}`);
+            nestedParts.forEach((np) => {
+              if (np) lines.push(np);
+            });
+          } else if (
+            li.nodeType === Node.ELEMENT_NODE &&
+            ((li as HTMLElement).tagName === 'UL' || (li as HTMLElement).tagName === 'OL')
+          ) {
+            lines.push(serializeEditable(li as HTMLElement, listDepth + 1));
+          }
+        });
+        if (out && !out.endsWith('\n')) out += '\n';
+        out += lines.join('\n');
+      } else {
+        out += serializeEditable(elem, listDepth);
+      }
+    }
+  });
+  return out;
+}
+
+function createFootnoteSupEl(
+  fnId: string,
+  num: number | undefined,
+  onClick: (id: string) => void,
+): HTMLElement {
+  const sup = document.createElement('sup');
+  sup.contentEditable = 'false';
+  sup.dataset.fnId = fnId;
+  sup.className = 'hiss-fn-inline';
+  sup.textContent = num ? toPersianDigits(num) : '۱';
+  sup.title = num ? `پاورقی ${num}` : 'پاورقی';
+  sup.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    onClick(fnId);
+  });
+  return sup;
+}
+
+function createCiteSpanEl(
+  refId: string,
+  num: number | undefined,
+  onClick: (id: string) => void,
+): HTMLElement {
+  const span = document.createElement('span');
+  span.contentEditable = 'false';
+  span.dataset.refId = refId;
+  span.className = 'hiss-cite-inline';
+  span.textContent = `[${num ? toPersianDigits(num) : '؟'}]`;
+  span.title = num ? `منبع ${toPersianDigits(num)}` : 'منبع';
+  span.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    onClick(refId);
+  });
+  return span;
+}
+
+function appendInlineMarkdown(
+  parent: HTMLElement,
+  raw: string,
+  fnNumById: Map<string, number>,
+  refNumById: Map<string, number>,
+  onClickFootnote: (fnId: string) => void,
+  onClickRef: (refId: string) => void,
+) {
+  const parts = raw.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[\^[^\]]+\]|\[@[^\]]+\])/g);
+  for (const part of parts) {
+    if (!part) continue;
+    const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
+    if (fnMatch) {
+      const fnId = fnMatch[1].trim();
+      parent.appendChild(createFootnoteSupEl(fnId, fnNumById.get(fnId), onClickFootnote));
+      continue;
+    }
+    const refMatch = part.match(/^\[@([^\]]+)\]$/);
+    if (refMatch) {
+      const refId = refMatch[1].trim();
+      parent.appendChild(createCiteSpanEl(refId, refNumById.get(refId), onClickRef));
+      continue;
+    }
+    if (part.startsWith('**') && part.endsWith('**')) {
+      const s = document.createElement('strong');
+      s.textContent = part.slice(2, -2);
+      parent.appendChild(s);
+      continue;
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      const em = document.createElement('em');
+      em.textContent = part.slice(1, -1);
+      parent.appendChild(em);
+      continue;
+    }
+    parent.appendChild(document.createTextNode(part));
+  }
+}
+
+/**
+ * Build DOM for a contentEditable paragraph supporting:
+ * - `**bold**`, `*italic*`
+ * - 3-level nested bullet (`<ul>`) and numbered (`<ol>`) lists
+ * - real Persian superscript footnotes (`۱`, `۲`, ...)
+ * - real bracketed Persian citation chips (`[۱]`, `[۲]`, ...)
+ */
+function renderEditableDom(
+  el: HTMLElement,
+  raw: string,
+  fnNumById: Map<string, number>,
+  refNumById: Map<string, number>,
+  onClickFootnote: (fnId: string) => void,
+  onClickRef: (refId: string) => void,
+) {
+  el.innerHTML = '';
+  const lines = raw.split('\n');
+  const listStack: HTMLElement[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const lm = ln.match(/^([ \t]*)(?:([-•*])|([0-9۰-۹]+)\.)\s+(.*)$/);
+    if (lm) {
+      const rawIndent = lm[1].replace(/\t/g, '  ').length;
+      const depth = Math.min(2, Math.floor(rawIndent / 2));
+      const tag = lm[3] ? 'OL' : 'UL';
+
+      while (listStack.length > depth + 1) listStack.pop();
+      while (listStack.length <= depth) {
+        const listEl = document.createElement(tag.toLowerCase());
+        if (listStack.length === 0) {
+          el.appendChild(listEl);
+        } else {
+          const parentList = listStack[listStack.length - 1];
+          const lastLi = parentList.lastElementChild || parentList;
+          lastLi.appendChild(listEl);
+        }
+        listStack.push(listEl);
+      }
+
+      const li = document.createElement('li');
+      appendInlineMarkdown(li, lm[4], fnNumById, refNumById, onClickFootnote, onClickRef);
+      listStack[depth].appendChild(li);
+    } else {
+      listStack.length = 0;
+      if (i > 0 && el.lastChild && el.lastChild.nodeName !== 'UL' && el.lastChild.nodeName !== 'OL') {
+        el.appendChild(document.createElement('br'));
+      }
+      if (ln) {
+        appendInlineMarkdown(el, ln, fnNumById, refNumById, onClickFootnote, onClickRef);
+      }
+    }
+  }
+}
+
+/* ============================================================================
+   Single Editable Text Block (Paragraph / Heading / Blockquote)
+   ============================================================================ */
+interface TextBlockProps {
+  node: Extract<DocNode, { type: 'paragraph' | 'heading' | 'blockquote' }>;
+  fnNumById: Map<string, number>;
+  refNumById: Map<string, number>;
+  isDimmed: boolean;
+  fontClass: string;
+  isFirst: boolean;
+  onRegisterRef: (id: string, el: HTMLDivElement | null) => void;
+  onFocus: () => void;
+  onUpdateText: (nextText: string) => void;
+  onConvertNode: (nextNode: DocNode) => void;
+  onEnterNewParagraph: () => void;
+  onBackspaceAtEmpty: () => void;
+  onClickFootnote: (fnId: string) => void;
+  onClickRef: (refId: string) => void;
+  onPasteImage: (file: File) => void;
+  onPasteLatexTable: (raw: string) => void;
+  onTypingActivity?: () => void;
+}
+
+const TextBlock: React.FC<TextBlockProps> = ({
+  node,
+  fnNumById,
+  refNumById,
+  isDimmed,
+  fontClass,
+  isFirst,
+  onRegisterRef,
+  onFocus,
+  onUpdateText,
+  onConvertNode,
+  onEnterNewParagraph,
+  onBackspaceAtEmpty,
+  onClickFootnote,
+  onClickRef,
+  onPasteImage,
+  onPasteLatexTable,
+  onTypingActivity,
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const lastTextSig = useRef<string>('');
+  const lastBadgeSig = useRef<string>('');
+
+  const badgeSig = useMemo(() => {
+    const f = Array.from(fnNumById.entries()).map(([k, v]) => `f${k}:${v}`).join(',');
+    const r = Array.from(refNumById.entries()).map(([k, v]) => `r${k}:${v}`).join(',');
+    return `${f}|${r}`;
+  }, [fnNumById, refNumById]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    onRegisterRef(node.id, el);
+    return () => onRegisterRef(node.id, null);
+  }, [node.id, onRegisterRef]);
+
+  // Sync text content ONLY on real external changes (Polish / initial mount / undo)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const current = serializeEditable(el);
+    if (el.innerHTML === '' || (lastTextSig.current !== node.text && current !== node.text)) {
+      renderEditableDom(el, node.text, fnNumById, refNumById, onClickFootnote, onClickRef);
+      lastTextSig.current = node.text;
+      lastBadgeSig.current = badgeSig;
+    }
+  }, [node.text, fnNumById, refNumById, badgeSig, onClickFootnote, onClickRef]);
+
+  // Live in-place renumbering of `[۹]` ↔ `[۱۰]` and `۱` ↔ `۲` chips WITHOUT resetting cursor or DOM!
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || lastBadgeSig.current === badgeSig) return;
+    el.querySelectorAll('sup[data-fn-id]').forEach((sup) => {
+      const id = (sup as HTMLElement).dataset.fnId || '';
+      const n = fnNumById.get(id);
+      if (n) {
+        sup.textContent = toPersianDigits(n);
+        (sup as HTMLElement).title = `پاورقی ${n}`;
+      }
+    });
+    el.querySelectorAll('span[data-ref-id]').forEach((span) => {
+      const id = (span as HTMLElement).dataset.refId || '';
+      const n = refNumById.get(id);
+      if (n) {
+        span.textContent = `[${toPersianDigits(n)}]`;
+        (span as HTMLElement).title = `منبع ${toPersianDigits(n)}`;
+      }
+    });
+    lastBadgeSig.current = badgeSig;
+  }, [badgeSig, fnNumById, refNumById]);
+
+  const handleInput = () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = serializeEditable(el);
+
+    if (node.type === 'paragraph') {
+      if (next.startsWith('# ')) {
+        onConvertNode({ id: node.id, type: 'heading', level: 1, text: next.slice(2) });
+        return;
+      }
+      if (next.startsWith('## ')) {
+        onConvertNode({ id: node.id, type: 'heading', level: 2, text: next.slice(3) });
+        return;
+      }
+      if (next.startsWith('### ')) {
+        onConvertNode({ id: node.id, type: 'heading', level: 3, text: next.slice(4) });
+        return;
+      }
+      if (next.startsWith('> ')) {
+        onConvertNode({ id: node.id, type: 'blockquote', text: next.slice(2) });
+        return;
+      }
+    }
+
+    lastTextSig.current = next;
+    onUpdateText(next);
+    onTypingActivity?.();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Allow Tab / Shift+Tab to nest/unnest list items up to 3 levels!
+    const sel = window.getSelection();
+    const inList =
+      sel &&
+      sel.anchorNode &&
+      Boolean(
+        (sel.anchorNode.nodeType === Node.ELEMENT_NODE
+          ? (sel.anchorNode as HTMLElement)
+          : sel.anchorNode.parentElement
+        )?.closest('li'),
+      );
+
+    if (inList && e.key === 'Tab') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        document.execCommand('outdent');
+      } else {
+        // Limit max nesting depth to 3 levels
+        const li = (
+          sel!.anchorNode!.nodeType === Node.ELEMENT_NODE
+            ? (sel!.anchorNode as HTMLElement)
+            : sel!.anchorNode!.parentElement
+        )?.closest('li');
+        let depth = 0;
+        let p = li?.parentElement;
+        while (p && p !== ref.current) {
+          if (p.tagName === 'UL' || p.tagName === 'OL') depth++;
+          p = p.parentElement;
+        }
+        if (depth < 3) document.execCommand('indent');
+      }
+      handleInput();
+      return;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      // Inside a list item: let browser cleanly create next bullet/number item!
+      if (inList) {
+        window.setTimeout(handleInput, 0);
+        return;
+      }
+      e.preventDefault();
+      onEnterNewParagraph();
+    } else if (e.key === 'Backspace') {
+      const el = ref.current;
+      if (!el) return;
+      if (serializeEditable(el) === '') {
+        e.preventDefault();
+        if (node.type !== 'paragraph') {
+          onConvertNode({ id: node.id, type: 'paragraph', text: '' });
+        } else {
+          onBackspaceAtEmpty();
+        }
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) {
+            e.preventDefault();
+            onPasteImage(f);
+            return;
+          }
+        }
+      }
+    }
+    const plain = e.clipboardData?.getData('text/plain') || '';
+    if (/\\begin\{(table|tabular)\}/.test(plain)) {
+      e.preventDefault();
+      onPasteLatexTable(plain);
+      return;
+    }
+    e.preventDefault();
+    document.execCommand('insertText', false, plain);
+  };
+
+  const typeStyle =
+    node.type === 'heading'
+      ? node.level === 1
+        ? 'text-2xl sm:text-3xl font-bold leading-[1.5] mt-6 mb-2.5'
+        : node.level === 2
+        ? 'text-xl sm:text-2xl font-bold leading-[1.55] mt-5 mb-2'
+        : 'text-lg sm:text-xl font-semibold leading-[1.6] mt-4 mb-1.5'
+      : node.type === 'blockquote'
+      ? 'border-r-[3px] border-[var(--accent)] pr-4 my-4 text-[var(--ink-muted)] ' + fontClass
+      : fontClass + ' mb-3.5';
+
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      spellCheck={false}
+      dir="rtl"
+      data-placeholder={
+        isFirst && node.type === 'paragraph'
+          ? 'بنویس... سکوت با توست.'
+          : node.type === 'heading'
+          ? 'عنوان بخش...'
+          : node.type === 'blockquote'
+          ? 'نقل‌قول...'
+          : ''
+      }
+      onFocus={onFocus}
+      onInput={handleInput}
+      onKeyDown={handleKeyDown}
+      onPaste={handlePaste}
+      style={{ opacity: isDimmed ? 0.16 : 1, transition: 'opacity 0.28s ease' }}
+      className={`hiss-editable font-editor w-full text-right outline-none whitespace-pre-wrap break-words min-h-[1.6em] caret-[var(--accent)] ${typeStyle}`}
+    />
+  );
+};
+
+const TABLE_STYLE_OPTIONS: Array<{ id: TableStyle; label: string }> = [
+  { id: 'latex', label: 'علمی (LaTeX)' },
+  { id: 'normal', label: 'عادی' },
+  { id: 'zebra', label: 'راه‌راه' },
+  { id: 'minimal', label: 'مینیمال' },
+  { id: 'editorial', label: 'سرتیتر تیره' },
+];
+
+const MATH_OPS: TableMathOp[] = ['none', 'sum', 'avg', 'min', 'max', 'count'];
+
+/* ============================================================================
+   Interactive Visual Table Block (5 Styles + Reorder + Selective Math Summary!)
+   ============================================================================ */
+const EditableTableBlock: React.FC<{
+  table: ParsedTable;
+  tableNum: number;
+  isDimmed: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (dir: -1 | 1) => void;
+  onChange: (next: ParsedTable) => void;
+  onDelete: () => void;
+  onFocus: () => void;
+}> = ({ table, tableNum, isDimmed, canMoveUp, canMoveDown, onMove, onChange, onDelete, onFocus }) => {
+  const style = table.style || 'latex';
+  const isLatex = style === 'latex';
+  const isNormal = style === 'normal';
+  const isZebra = style === 'zebra';
+  const isEditorial = style === 'editorial';
+  const captionPos = table.captionPosition || 'top';
+  const summaryEnabled = Boolean(table.summary?.enabled);
+  const excludedSet = new Set(table.summary?.excludedRows || []);
+
+  const toggleSummary = () => {
+    if (summaryEnabled) {
+      onChange({ ...table, summary: { enabled: false, ops: table.summary?.ops || [], excludedRows: [] } });
+    } else {
+      const ops: TableMathOp[] = table.headers.map(
+        (_, i): TableMathOp => table.summary?.ops?.[i] || 'none',
+      );
+      const allNone = ops.every((o) => o === 'none');
+      const nextOps: TableMathOp[] =
+        allNone && ops.length > 0
+          ? ops.map((_, i) => (i === ops.length - 1 ? 'sum' : 'none'))
+          : ops;
+      onChange({ ...table, summary: { enabled: true, ops: nextOps, excludedRows: [] } });
+    }
+  };
+
+  const setColOp = (cIdx: number, op: TableMathOp) => {
+    const ops = table.headers.map((_, i) => (i === cIdx ? op : table.summary?.ops?.[i] || 'none'));
+    onChange({
+      ...table,
+      summary: {
+        enabled: true,
+        ops,
+        excludedRows: table.summary?.excludedRows || [],
+      },
+    });
+  };
+
+  const toggleExcludeRow = (rIdx: number) => {
+    const curr = new Set(table.summary?.excludedRows || []);
+    if (curr.has(rIdx)) curr.delete(rIdx);
+    else curr.add(rIdx);
+    onChange({
+      ...table,
+      summary: {
+        enabled: true,
+        ops: table.summary?.ops || table.headers.map(() => 'none'),
+        excludedRows: Array.from(curr),
+      },
+    });
+  };
+
+  const captionRow = (
+    <div
+      className={`flex flex-wrap items-center justify-center gap-1.5 text-sm ${
+        captionPos === 'bottom' ? 'mt-2.5' : 'mb-2.5'
+      }`}
+    >
+      <span className="font-bold text-[var(--ink)] shrink-0">
+        جدول {toPersianDigits(tableNum)}:
+      </span>
+      <span className="inline-grid items-center max-w-full">
+        <span
+          aria-hidden="true"
+          className="col-start-1 row-start-1 invisible whitespace-pre-wrap break-words px-1 min-w-[110px] text-center"
+        >
+          {table.caption || 'عنوان جدول...'}
+        </span>
+        <input
+          type="text"
+          dir="rtl"
+          value={table.caption}
+          onChange={(e) => onChange({ ...table, caption: e.target.value })}
+          placeholder="عنوان جدول..."
+          className="col-start-1 row-start-1 w-full bg-transparent outline-none text-center px-1 text-[var(--ink-muted)] placeholder:text-[var(--ink-faint)] focus:text-[var(--ink)] border-b border-transparent focus:border-[var(--border-strong)]"
+        />
+      </span>
+    </div>
+  );
+
+  const tableFrameClass = isLatex
+    ? 'border-t-2 border-b-2 border-[var(--ink)]'
+    : isNormal
+    ? 'border border-[var(--border-strong)]'
+    : '';
+
+  const theadRowClass = isLatex
+    ? 'border-b border-[var(--ink)]'
+    : isEditorial
+    ? 'bg-[var(--ink)] text-[var(--bg)]'
+    : isNormal
+    ? 'bg-[var(--surface-subtle)] border-b border-[var(--border-strong)]'
+    : style === 'minimal'
+    ? 'border-b-2 border-[var(--accent)]'
+    : 'bg-[var(--surface-subtle)] border-b border-[var(--border-strong)]';
+
+  return (
+    <div
+      onClick={onFocus}
+      style={{ opacity: isDimmed ? 0.35 : 1, transition: 'opacity 0.22s ease' }}
+      className="group relative my-7 rounded-2xl py-2"
+    >
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 mb-2 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity text-[11px]">
+        <div className="flex flex-wrap items-center gap-1">
+          {/* Style selector (LaTeX first, then Normal, Zebra, Minimal, Editorial) */}
+          <select
+            value={style}
+            onChange={(e) => onChange({ ...table, style: e.target.value as TableStyle })}
+            className="rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2 py-1 text-[var(--ink)] font-medium outline-none cursor-pointer"
+          >
+            {TABLE_STYLE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                طرح: {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...table,
+                captionPosition: captionPos === 'top' ? 'bottom' : 'top',
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2 py-1 text-[var(--ink)] cursor-pointer"
+          >
+            <ArrowUpDown className="w-3 h-3 text-[var(--accent)]" />
+            {captionPos === 'top' ? 'عنوان: بالا' : 'عنوان: پایین'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSummary}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium cursor-pointer ${
+              summaryEnabled
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--ink)]'
+            }`}
+          >
+            <Calculator className="w-3 h-3" />
+            محاسبات
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChange({ ...table, rows: [...table.rows, table.headers.map(() => '')] })}
+            className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2 py-1 text-[var(--ink)] cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            سطر
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (table.headers.length >= 6) return;
+              onChange({
+                ...table,
+                headers: [...table.headers, `ستون ${toPersianDigits(table.headers.length + 1)}`],
+                rows: table.rows.map((r) => [...r, '']),
+                aligns: [...table.aligns, 'right'],
+                summary: table.summary
+                  ? { ...table.summary, ops: [...table.summary.ops, 'none'] }
+                  : undefined,
+              });
+            }}
+            className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2 py-1 text-[var(--ink)] cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            ستون
+          </button>
+
+          {/* Reorder table position inside document */}
+          {(canMoveUp || canMoveDown) && (
+            <span className="inline-flex items-center rounded-lg bg-[var(--surface-subtle)] px-0.5">
+              <button
+                type="button"
+                disabled={!canMoveUp}
+                onClick={() => onMove(-1)}
+                title="جابه‌جایی جدول به بالا"
+                className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronUp className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                disabled={!canMoveDown}
+                onClick={() => onMove(1)}
+                title="جابه‌جایی جدول به پایین"
+                className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronDown className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onDelete}
+          className="inline-flex items-center gap-1 rounded-lg hover:bg-[#b84032]/10 text-[#b84032] px-2 py-1 cursor-pointer"
+        >
+          <Trash2 className="w-3 h-3" />
+          حذف
+        </button>
+      </div>
+
+      {captionPos === 'top' && captionRow}
+
+      <div className="overflow-x-auto">
+        <table dir="rtl" className={`w-full border-collapse font-editor text-sm sm:text-[15px] ${tableFrameClass}`}>
+          <thead>
+            <tr className={theadRowClass}>
+              {summaryEnabled && (
+                <th className="no-print w-7 text-center text-[10px] opacity-70" title="انتخاب سطرها برای محاسبه">
+                  ✓
+                </th>
+              )}
+              {table.headers.map((h, cIdx) => (
+                <th
+                  key={cIdx}
+                  className={`relative p-1.5 text-right group/col ${
+                    isNormal ? 'border-l border-[var(--border)] last:border-l-0' : ''
+                  }`}
+                >
+                  <input
+                    type="text"
+                    dir="rtl"
+                    value={h}
+                    onChange={(e) =>
+                      onChange({
+                        ...table,
+                        headers: table.headers.map((x, i) => (i === cIdx ? e.target.value : x)),
+                      })
+                    }
+                    className={`w-full bg-transparent text-right font-bold px-2 py-1 outline-none rounded ${
+                      isEditorial ? 'text-[var(--bg)]' : 'text-[var(--ink)] focus:bg-[var(--surface-subtle)]'
+                    }`}
+                  />
+                  {table.headers.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...table,
+                          headers: table.headers.filter((_, i) => i !== cIdx),
+                          rows: table.rows.map((r) => r.filter((_, i) => i !== cIdx)),
+                          aligns: table.aligns.filter((_, i) => i !== cIdx),
+                          summary: table.summary
+                            ? { ...table.summary, ops: table.summary.ops.filter((_, i) => i !== cIdx) }
+                            : undefined,
+                        })
+                      }
+                      title="حذف ستون"
+                      className="no-print absolute top-0.5 left-0.5 opacity-0 group-hover/col:opacity-100 text-[#b84032] p-0.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </th>
+              ))}
+              <th className="no-print w-6" />
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((r, rIdx) => {
+              const isExcluded = summaryEnabled && excludedSet.has(rIdx);
+              return (
+                <tr
+                  key={rIdx}
+                  style={{ opacity: isExcluded ? 0.42 : 1 }}
+                  className={`group/row transition-opacity ${
+                    isNormal || style === 'minimal' || isEditorial
+                      ? 'border-b border-[var(--border)] last:border-b-0'
+                      : ''
+                  } ${isZebra && rIdx % 2 === 1 ? 'bg-[var(--surface-subtle)]' : ''}`}
+                >
+                  {summaryEnabled && (
+                    <td className="no-print text-center w-7">
+                      <button
+                        type="button"
+                        onClick={() => toggleExcludeRow(rIdx)}
+                        title={isExcluded ? 'وارد کردن این سطر در محاسبات' : 'خارج کردن این سطر از محاسبات'}
+                        className={`w-4 h-4 rounded border inline-flex items-center justify-center cursor-pointer transition-colors ${
+                          isExcluded
+                            ? 'border-[var(--border-strong)] bg-transparent'
+                            : 'border-[var(--accent)] bg-[var(--accent)] text-[var(--bg)]'
+                        }`}
+                      >
+                        {!isExcluded && <Check className="w-2.5 h-2.5" />}
+                      </button>
+                    </td>
+                  )}
+                  {table.headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className={`p-1.5 text-right ${
+                        isNormal ? 'border-l border-[var(--border)] last:border-l-0' : ''
+                      }`}
+                    >
+                    <div className="flex items-center gap-1 group/cell">
+                      {r[cIdx] === '✓' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...table,
+                              rows: table.rows.map((row, ri) =>
+                                ri === rIdx
+                                  ? table.headers.map((_, ci) => (ci === cIdx ? '✗' : row[ci] || ''))
+                                  : row,
+                              ),
+                            })
+                          }
+                          title="کلیک برای تغییر به ✗"
+                          className="mx-auto w-6 h-6 rounded-full bg-[#2F6653]/14 text-[#2F6653] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80"
+                        >
+                          ✓
+                        </button>
+                      ) : r[cIdx] === '✗' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...table,
+                              rows: table.rows.map((row, ri) =>
+                                ri === rIdx
+                                  ? table.headers.map((_, ci) => (ci === cIdx ? '' : row[ci] || ''))
+                                  : row,
+                              ),
+                            })
+                          }
+                          title="کلیک برای پاک کردن"
+                          className="mx-auto w-6 h-6 rounded-full bg-[#B84032]/12 text-[#B84032] inline-flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-80"
+                        >
+                          ✗
+                        </button>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            value={r[cIdx] || ''}
+                            onChange={(e) =>
+                              onChange({
+                                ...table,
+                                rows: table.rows.map((row, ri) =>
+                                  ri === rIdx
+                                    ? table.headers.map((_, ci) => (ci === cIdx ? e.target.value : row[ci] || ''))
+                                    : row,
+                                ),
+                              })
+                            }
+                            placeholder="—"
+                            className="flex-1 min-w-0 bg-transparent text-right px-2 py-1 outline-none focus:bg-[var(--surface-subtle)] rounded text-[var(--ink)] placeholder:text-[var(--ink-faint)]"
+                          />
+                          <span className="no-print inline-flex sm:hidden sm:group-hover/cell:inline-flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChange({
+                                  ...table,
+                                  rows: table.rows.map((row, ri) =>
+                                    ri === rIdx
+                                      ? table.headers.map((_, ci) => (ci === cIdx ? '✓' : row[ci] || ''))
+                                      : row,
+                                  ),
+                                })
+                              }
+                              title="درج تیک شیک (✓)"
+                              className="w-4 h-4 rounded-full bg-[#2F6653]/12 text-[#2F6653] text-[10px] font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              ✓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChange({
+                                  ...table,
+                                  rows: table.rows.map((row, ri) =>
+                                    ri === rIdx
+                                      ? table.headers.map((_, ci) => (ci === cIdx ? '✗' : row[ci] || ''))
+                                      : row,
+                                  ),
+                                })
+                              }
+                              title="درج ضربدر شیک (✗)"
+                              className="w-4 h-4 rounded-full bg-[#B84032]/12 text-[#B84032] text-[10px] font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              ✗
+                            </button>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    </td>
+                  ))}
+                  <td className="no-print text-center w-6">
+                    {table.rows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...table,
+                            rows: table.rows.filter((_, i) => i !== rIdx),
+                            summary: table.summary
+                              ? {
+                                  ...table.summary,
+                                  excludedRows: (table.summary.excludedRows || [])
+                                    .filter((i) => i !== rIdx)
+                                    .map((i) => (i > rIdx ? i - 1 : i)),
+                                }
+                              : undefined,
+                          })
+                        }
+                        title="حذف سطر"
+                        className="opacity-0 group-hover/row:opacity-100 text-[var(--ink-muted)] hover:text-[#b84032] p-0.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+
+          {/* Smart Math Summary Footer Row */}
+          {summaryEnabled && (
+            <tfoot>
+              <tr className="border-t-2 border-[var(--border-strong)] bg-[var(--surface-subtle)]/75">
+                <td className="no-print text-center text-[10px] font-bold text-[var(--accent)]">∑</td>
+                {table.headers.map((_, cIdx) => {
+                  const op = table.summary?.ops?.[cIdx] || 'none';
+                  const computed = computeColumnMath(
+                    table.rows,
+                    cIdx,
+                    op,
+                    table.summary?.excludedRows || [],
+                  );
+                  return (
+                    <td key={cIdx} className="p-1.5 text-right">
+                      <div className="flex flex-col gap-0.5">
+                        <select
+                          value={op}
+                          onChange={(e) => setColOp(cIdx, e.target.value as TableMathOp)}
+                          className="no-print bg-transparent text-[10px] text-[var(--ink-muted)] outline-none cursor-pointer w-fit"
+                        >
+                          {MATH_OPS.map((mo) => (
+                            <option key={mo} value={mo}>
+                              {mo === 'none' ? 'بدون محاسبه' : MATH_OP_LABELS[mo]}
+                            </option>
+                          ))}
+                        </select>
+                        {op !== 'none' && (
+                          <span className="text-xs font-bold text-[var(--ink)] persian-nums px-1">
+                            {computed}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
+                <td className="no-print" />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {captionPos === 'bottom' && captionRow}
+    </div>
+  );
+};
+
+/* ============================================================================
+   Main Rich Visual Block Editor
+   ============================================================================ */
+export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlockEditorProps>(
+  (
+    {
+      docMode,
+      nodes,
+      footnotes,
+      references,
+      imagesMap,
+      focusScope,
+      typewriterMode,
+      fontScale,
+      onChange,
+      onRequestAddReference,
+      onPasteImage,
+      onPasteLatexTable,
+      onTypingActivity,
+    },
+    ref,
+  ) => {
+    const [activeNodeId, setActiveNodeId] = useState<string>(nodes[0]?.id || '');
+    const editableRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+    const footnoteInputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
+    const refInputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
+
+    // BULLETPROOF SAVED CARET: remembers exact DOM Range BEFORE any modal steals focus!
+    const savedRangeRef = useRef<{ nodeId: string; range: Range } | null>(null);
+
+    // Drag-and-drop state for Academic References
+    const [dragRefIdx, setDragRefIdx] = useState<number | null>(null);
+    const [overRefIdx, setOverRefIdx] = useState<number | null>(null);
+
+    // Rule-based detector for stale table/figure mentions after deletion!
+    const [deletedHint, setDeletedHint] = useState<{ kind: 'table' | 'figure'; deletedNum: number } | null>(null);
+    const refWarnings = useMemo<RefWarning[]>(
+      () => scanTableFigureMentions(nodes, deletedHint),
+      [nodes, deletedHint],
+    );
+    const warningsByNode = useMemo(() => {
+      const m = new Map<string, RefWarning[]>();
+      for (const w of refWarnings) {
+        const arr = m.get(w.nodeId) || [];
+        arr.push(w);
+        m.set(w.nodeId, arr);
+      }
+      return m;
+    }, [refWarnings]);
+
+    const { ordered: orderedFootnotes, numById: fnNumById } = useMemo(
+      () => getOrderedFootnotes(nodes, footnotes),
+      [nodes, footnotes],
+    );
+    const refNumById = useMemo(() => getReferenceNumMap(references), [references]);
+
+    // Continuously record latest valid caret Range inside any editable block!
+    useEffect(() => {
+      const handleSelectionChange = () => {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        for (const [nodeId, el] of editableRefs.current.entries()) {
+          if (el.contains(range.commonAncestorContainer)) {
+            savedRangeRef.current = { nodeId, range: range.cloneRange() };
+            return;
+          }
+        }
+      };
+      document.addEventListener('selectionchange', handleSelectionChange);
+      return () => document.removeEventListener('selectionchange', handleSelectionChange);
+    }, []);
+
+    const registerRef = useCallback((id: string, el: HTMLDivElement | null) => {
+      if (el) editableRefs.current.set(id, el);
+      else editableRefs.current.delete(id);
+    }, []);
+
+    const centerCaret = useCallback(
+      (nodeId?: string, force = false) => {
+        if (!typewriterMode && !force) return;
+        let targetY: number | null = null;
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const r = sel.getRangeAt(0).cloneRange();
+          r.collapse(true);
+          const rects = r.getClientRects();
+          if (rects.length > 0 && rects[0].height > 0) {
+            targetY = window.scrollY + rects[0].top + rects[0].height / 2 - window.innerHeight * 0.44;
+          }
+        }
+        if (targetY === null && nodeId) {
+          const el = editableRefs.current.get(nodeId);
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            targetY = window.scrollY + rect.top + Math.min(rect.height / 2, 24) - window.innerHeight * 0.44;
+          }
+        }
+        if (targetY !== null) {
+          window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+        }
+      },
+      [typewriterMode],
+    );
+
+    // Re-center IMMEDIATELY when Typewriter Mode is toggled ON!
+    useEffect(() => {
+      if (!typewriterMode) return;
+      const t = window.setTimeout(() => {
+        centerCaret(activeNodeId || nodes[0]?.id, true);
+      }, 60);
+      return () => window.clearTimeout(t);
+    }, [typewriterMode]);
+
+    const focusFootnoteInput = useCallback((fnId: string) => {
+      const inp = footnoteInputRefs.current.get(fnId);
+      if (inp) {
+        inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.setTimeout(() => inp.focus(), 180);
+      }
+    }, []);
+
+    const focusRefInput = useCallback((refId: string) => {
+      const inp = refInputRefs.current.get(refId);
+      if (inp) {
+        inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.setTimeout(() => inp.focus(), 180);
+      }
+    }, []);
+
+    /**
+     * Insert an inline non-editable element (`<sup>` footnote OR `[۱]` citation chip)
+     * EXACTLY at the saved caret/selection end — NEVER jumping to end of paragraph!
+     */
+    const insertInlineAtSavedCaret = (
+      inlineEl: HTMLElement,
+      onAfter: () => void,
+    ) => {
+      const saved = savedRangeRef.current;
+      let targetId = saved?.nodeId || activeNodeId;
+      let el = targetId ? editableRefs.current.get(targetId) : undefined;
+
+      if (!el) {
+        const lastTextNode = [...nodes].reverse().find(
+          (n) => n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote',
+        );
+        if (!lastTextNode) return;
+        targetId = lastTextNode.id;
+        el = editableRefs.current.get(targetId);
+      }
+      if (!el) return;
+
+      if (saved && saved.nodeId === targetId && el.contains(saved.range.commonAncestorContainer)) {
+        const range = saved.range.cloneRange();
+        // Always collapse to END of the selected word so the word is KEPT intact and marker lands right beside it!
+        range.collapse(false);
+        range.insertNode(inlineEl);
+        // Move saved caret cleanly right AFTER the inserted chip
+        range.setStartAfter(inlineEl);
+        range.collapse(true);
+        savedRangeRef.current = { nodeId: targetId, range: range.cloneRange() };
+      } else {
+        el.appendChild(inlineEl);
+      }
+
+      const updatedText = serializeEditable(el);
+      const nextNodes = nodes.map((n) =>
+        n.id === targetId && (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote')
+          ? { ...n, text: updatedText }
+          : n,
+      );
+      onChange(nextNodes, footnotes, references);
+      onAfter();
+    };
+
+    useImperativeHandle(ref, () => ({
+      captureSelection: () => {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        for (const [nodeId, el] of editableRefs.current.entries()) {
+          if (el.contains(range.commonAncestorContainer)) {
+            savedRangeRef.current = { nodeId, range: range.cloneRange() };
+            return;
+          }
+        }
+      },
+      insertFootnoteRefAtSavedCaret: (fnId: string) => {
+        const existingNum = fnNumById.get(fnId);
+        const sup = createFootnoteSupEl(
+          fnId,
+          existingNum ?? orderedFootnotes.length + 1,
+          focusFootnoteInput,
+        );
+        insertInlineAtSavedCaret(sup, () => {
+          window.setTimeout(() => focusFootnoteInput(fnId), 80);
+        });
+      },
+      insertReferenceCiteAtSavedCaret: (refId: string) => {
+        const num = refNumById.get(refId) ?? references.length;
+        const span = createCiteSpanEl(refId, num, focusRefInput);
+        insertInlineAtSavedCaret(span, () => {});
+      },
+      insertNodeAfterActive: (newNode: DocNode) => {
+        const idx = nodes.findIndex((n) => n.id === activeNodeId);
+        const insertAt = idx >= 0 ? idx + 1 : nodes.length;
+        const trailingP: DocNode = { id: makeNodeId('p'), type: 'paragraph', text: '' };
+        onChange(
+          [...nodes.slice(0, insertAt), newNode, trailingP, ...nodes.slice(insertAt)],
+          footnotes,
+          references,
+        );
+        setActiveNodeId(trailingP.id);
+      },
+      focusFirstBlock: () => {
+        const first = nodes[0];
+        if (first) editableRefs.current.get(first.id)?.focus();
+      },
+      centerActiveCaretNow: () => {
+        centerCaret(activeNodeId || nodes[0]?.id, true);
+      },
+      execFormat: (cmd) => {
+        const saved = savedRangeRef.current;
+        const targetId = saved?.nodeId || activeNodeId;
+        const el = targetId ? editableRefs.current.get(targetId) : undefined;
+        if (!el) return;
+        el.focus();
+        if (saved && el.contains(saved.range.commonAncestorContainer)) {
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(saved.range.cloneRange());
+          }
+        }
+        if (cmd === 'bold') document.execCommand('bold');
+        else if (cmd === 'italic') document.execCommand('italic');
+        else if (cmd === 'ul') document.execCommand('insertUnorderedList');
+        else if (cmd === 'ol') document.execCommand('insertOrderedList');
+        else if (cmd === 'outdent') document.execCommand('outdent');
+        else if (cmd === 'indent') {
+          const sel = window.getSelection();
+          const li = (
+            sel?.anchorNode?.nodeType === Node.ELEMENT_NODE
+              ? (sel.anchorNode as HTMLElement)
+              : sel?.anchorNode?.parentElement
+          )?.closest('li');
+          let depth = 0;
+          let p = li?.parentElement;
+          while (p && p !== el) {
+            if (p.tagName === 'UL' || p.tagName === 'OL') depth++;
+            p = p.parentElement;
+          }
+          if (depth < 3) document.execCommand('indent');
+        }
+        const nextText = serializeEditable(el);
+        updateNode(targetId, {
+          ...(nodes.find((n) => n.id === targetId) as Extract<DocNode, { type: 'paragraph' | 'heading' | 'blockquote' }>),
+          text: nextText,
+        });
+      },
+    }));
+
+    const updateNode = (id: string, nextNode: DocNode) => {
+      onChange(
+        nodes.map((n) => (n.id === id ? nextNode : n)),
+        footnotes,
+        references,
+      );
+    };
+
+    const deleteNode = (id: string) => {
+      const target = nodes.find((n) => n.id === id);
+      if (target && target.type === 'table') {
+        const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'table').length;
+        setDeletedHint({ kind: 'table', deletedNum: num });
+      } else if (target && target.type === 'image') {
+        const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'image').length;
+        setDeletedHint({ kind: 'figure', deletedNum: num });
+      }
+      if (nodes.length <= 1) {
+        onChange([{ id: makeNodeId('p'), type: 'paragraph', text: '' }], footnotes, references);
+        return;
+      }
+      onChange(
+        nodes.filter((n) => n.id !== id),
+        footnotes,
+        references,
+      );
+    };
+
+    const removeFootnote = (fnId: string) => {
+      const cleanedNodes = nodes.map((n) =>
+        n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote'
+          ? { ...n, text: n.text.replace(new RegExp(`\\[\\^${fnId}\\]`, 'g'), '') }
+          : n,
+      );
+      onChange(cleanedNodes, footnotes.filter((f) => f.id !== fnId), references);
+    };
+
+    const reorderReferences = (fromIdx: number, toIdx: number) => {
+      if (fromIdx === toIdx || toIdx < 0 || toIdx >= references.length) return;
+      const next = [...references];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      // Instant auto-renumbering across ALL `[@ref_id]` chips in prose!
+      onChange(nodes, footnotes, next);
+    };
+
+    const removeReference = (refId: string) => {
+      const cleanedNodes = nodes.map((n) =>
+        n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote'
+          ? { ...n, text: n.text.replace(new RegExp(`\\[@${refId}\\]`, 'g'), '') }
+          : n,
+      );
+      onChange(cleanedNodes, footnotes, references.filter((r) => r.id !== refId));
+    };
+
+    let figNum = 0;
+    let tblNum = 0;
+
+    return (
+      <div
+        className={`w-full transition-all duration-300 ${
+          typewriterMode ? 'pt-[26vh] pb-[56vh]' : 'pb-36'
+        }`}
+      >
+        {/* Whisper Rule-Based Warning Banner when prose mentions a removed/shifted table or figure */}
+        {refWarnings.length > 0 && (
+          <div className="no-print mb-5 rounded-2xl border border-[#D49B35]/35 bg-[#D49B35]/10 px-4 py-2.5 flex items-start justify-between gap-3 text-xs text-[#6B4A0C]">
+            <div className="flex items-start gap-2 leading-6">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-1 text-[#B97B12]" />
+              <div>
+                <span className="font-bold">بررسی خودکار ارجاع‌ها:</span>{' '}
+                {refWarnings[0].reason}
+                {refWarnings.length > 1 && (
+                  <span className="mr-1.5 opacity-80">
+                    (+{toPersianDigits(refWarnings.length - 1)} مورد دیگر با خط زرد مشخص شده‌اند)
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeletedHint(null)}
+              className="shrink-0 text-[11px] font-bold underline underline-offset-4 cursor-pointer"
+            >
+              بررسی شد
+            </button>
+          </div>
+        )}
+
+        {/* Visual Editable Blocks */}
+        <div className="space-y-1">
+          {nodes.map((node, index) => {
+            const isDimmed =
+              focusScope !== 'off' && activeNodeId !== '' && node.id !== activeNodeId;
+
+            if (node.type === 'image') {
+              figNum++;
+              const currentFig = figNum;
+              const imgId = node.src.startsWith('hiss-img:')
+                ? node.src.slice('hiss-img:'.length)
+                : '';
+              const resolved = imgId ? imagesMap[imgId]?.dataUrl || '' : node.src;
+              const imgCapPos = node.captionPosition || 'bottom';
+
+              const imgCaptionEl = (
+                <figcaption
+                  className={`${
+                    imgCapPos === 'top' ? 'mb-2.5' : 'mt-2.5'
+                  } flex flex-wrap items-center justify-center gap-1.5 text-xs text-[var(--ink-muted)]`}
+                >
+                  <span className="font-bold text-[var(--ink)] shrink-0">
+                    شکل {toPersianDigits(currentFig)}:
+                  </span>
+                  <span className="inline-grid items-center max-w-full">
+                    <span
+                      aria-hidden="true"
+                      className="col-start-1 row-start-1 invisible whitespace-pre-wrap break-words px-1 min-w-[110px] text-center"
+                    >
+                      {node.caption || 'توضیح تصویر...'}
+                    </span>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={node.caption}
+                      onChange={(e) => updateNode(node.id, { ...node, caption: e.target.value })}
+                      placeholder="توضیح تصویر..."
+                      className="col-start-1 row-start-1 w-full bg-transparent outline-none text-center px-1 border-b border-transparent focus:border-[var(--border-strong)]"
+                    />
+                  </span>
+                </figcaption>
+              );
+
+              return (
+                <figure
+                  key={node.id}
+                  onClick={() => setActiveNodeId(node.id)}
+                  style={{ opacity: isDimmed ? 0.35 : 1, transition: 'opacity 0.22s ease' }}
+                  className="group relative my-7 text-center"
+                >
+                  {/* Touch- & hover-friendly caption position + delete bar */}
+                  <div className="no-print flex items-center justify-center gap-1.5 mb-2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateNode(node.id, {
+                          ...node,
+                          captionPosition: imgCapPos === 'top' ? 'bottom' : 'top',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2.5 py-1 text-[var(--ink)] cursor-pointer"
+                    >
+                      <ArrowUpDown className="w-3 h-3 text-[var(--accent)]" />
+                      {imgCapPos === 'top' ? 'عنوان شکل: بالا' : 'عنوان شکل: پایین'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteNode(node.id)}
+                      title="حذف تصویر"
+                      className="inline-flex items-center gap-1 rounded-lg hover:bg-[#b84032]/10 text-[#b84032] px-2 py-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      حذف
+                    </button>
+                  </div>
+
+                  {imgCapPos === 'top' && imgCaptionEl}
+
+                  {resolved ? (
+                    <img
+                      src={resolved}
+                      alt={node.caption}
+                      className="inline-block max-w-full max-h-[460px] rounded-xl border border-[var(--border)] shadow-[0_10px_28px_-18px_rgba(0,0,0,0.25)]"
+                    />
+                  ) : (
+                    <div className="py-10 rounded-xl border border-dashed border-[var(--border-strong)] text-xs text-[var(--ink-muted)]">
+                      تصویر در حافظه مرورگر پیدا نشد.
+                    </div>
+                  )}
+
+                  {imgCapPos === 'bottom' && imgCaptionEl}
+                </figure>
+              );
+            }
+
+            if (node.type === 'table') {
+              tblNum++;
+              const tableNodeIndices = nodes
+                .map((n, ni) => (n.type === 'table' ? ni : -1))
+                .filter((ni) => ni >= 0);
+              const myTableOrder = tableNodeIndices.indexOf(index);
+              const moveTable = (dir: -1 | 1) => {
+                const targetIdx = tableNodeIndices[myTableOrder + dir];
+                if (targetIdx === undefined) return;
+                const copy = [...nodes];
+                const tmp = copy[index];
+                copy[index] = copy[targetIdx];
+                copy[targetIdx] = tmp;
+                onChange(copy, footnotes, references);
+              };
+              return (
+                <EditableTableBlock
+                  key={node.id}
+                  table={node.table}
+                  tableNum={tblNum}
+                  isDimmed={isDimmed}
+                  canMoveUp={myTableOrder > 0}
+                  canMoveDown={myTableOrder < tableNodeIndices.length - 1}
+                  onMove={moveTable}
+                  onFocus={() => setActiveNodeId(node.id)}
+                  onChange={(nextTable) => updateNode(node.id, { ...node, table: nextTable })}
+                  onDelete={() => deleteNode(node.id)}
+                />
+              );
+            }
+
+            const nodeWarnings = warningsByNode.get(node.id);
+            return (
+              <div
+                key={node.id}
+                className={
+                  nodeWarnings && nodeWarnings.length > 0
+                    ? 'no-print-border rounded-xl border-r-2 border-[#D49B35] bg-[#D49B35]/6 pr-2.5 -mr-2.5'
+                    : ''
+                }
+              >
+                <TextBlock
+                  node={node}
+                  fnNumById={fnNumById}
+                  refNumById={refNumById}
+                  isDimmed={isDimmed}
+                  fontClass={FONT_CLASS[fontScale]}
+                  isFirst={index === 0}
+                  onRegisterRef={registerRef}
+                  onFocus={() => {
+                    setActiveNodeId(node.id);
+                    centerCaret(node.id);
+                  }}
+                  onUpdateText={(txt) => {
+                    updateNode(node.id, { ...node, text: txt });
+                    if (typewriterMode) requestAnimationFrame(() => centerCaret(node.id));
+                  }}
+                  onConvertNode={(nextNode) => {
+                    updateNode(node.id, nextNode);
+                    window.setTimeout(() => editableRefs.current.get(nextNode.id)?.focus(), 10);
+                  }}
+                  onEnterNewParagraph={() => {
+                    const newP: DocNode = { id: makeNodeId('p'), type: 'paragraph', text: '' };
+                    onChange(
+                      [...nodes.slice(0, index + 1), newP, ...nodes.slice(index + 1)],
+                      footnotes,
+                      references,
+                    );
+                    setActiveNodeId(newP.id);
+                    window.setTimeout(() => {
+                      editableRefs.current.get(newP.id)?.focus();
+                      centerCaret(newP.id);
+                    }, 20);
+                  }}
+                  onBackspaceAtEmpty={() => {
+                    if (index > 0) {
+                      const prevId = nodes[index - 1].id;
+                      deleteNode(node.id);
+                      setActiveNodeId(prevId);
+                      window.setTimeout(() => editableRefs.current.get(prevId)?.focus(), 15);
+                    }
+                  }}
+                  onClickFootnote={focusFootnoteInput}
+                  onClickRef={focusRefInput}
+                  onPasteImage={onPasteImage}
+                  onPasteLatexTable={onPasteLatexTable}
+                  onTypingActivity={onTypingActivity}
+                />
+                {nodeWarnings && nodeWarnings.length > 0 && (
+                  <div className="no-print -mt-2 mb-2 text-[10px] text-[#9B6610] flex flex-wrap gap-1.5">
+                    {nodeWarnings.map((w, wi) => (
+                      <span
+                        key={wi}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#D49B35]/15 px-2 py-0.5"
+                      >
+                        <AlertTriangle className="w-2.5 h-2.5" />
+                        {w.matchText} نیازمند بازبینی
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ====================================================================
+            STRICTLY LEFT-ALIGNED ENGLISH FOOTNOTES PANEL (1. X / 2. x / 3. ...)
+            ==================================================================== */}
+        {orderedFootnotes.length > 0 && (
+          <section className="hiss-footnotes mt-14 pt-5 border-t border-[var(--border-strong)]" dir="ltr">
+            <div className="hiss-fn-title">Footnotes</div>
+            <div className="space-y-2">
+              {orderedFootnotes.map((fn) => (
+                <div key={fn.id} className="hiss-fn-item group" dir="ltr">
+                  <span className="hiss-fn-num">{fn.num}.</span>
+                  <textarea
+                    ref={(el) => {
+                      if (el) footnoteInputRefs.current.set(fn.id, el);
+                      else footnoteInputRefs.current.delete(fn.id);
+                    }}
+                    rows={1}
+                    dir="auto"
+                    value={fn.text}
+                    placeholder="Footnote text..."
+                    onChange={(e) =>
+                      onChange(
+                        nodes,
+                        footnotes.map((f) => (f.id === fn.id ? { ...f, text: e.target.value } : f)),
+                        references,
+                      )
+                    }
+                    onInput={(e) => {
+                      const t = e.currentTarget;
+                      t.style.height = 'auto';
+                      t.style.height = `${t.scrollHeight}px`;
+                    }}
+                    className="flex-1 bg-transparent outline-none resize-none text-left text-[13px] leading-6 text-[var(--ink)] placeholder:text-[var(--ink-faint)] overflow-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeFootnote(fn.id)}
+                    title="Remove footnote"
+                    className="no-print opacity-0 group-hover:opacity-100 text-[var(--ink-muted)] hover:text-[#b84032] p-1 transition-opacity cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ====================================================================
+            ACADEMIC REFERENCES PANEL (Drag & Drop -> Auto-renumbers [۱], [۲]!)
+            Visible in Article Mode OR whenever references exist.
+            ==================================================================== */}
+        {(docMode === 'article' || references.length > 0) && (
+          <section className="hiss-refs mt-12 pt-5 border-t border-[var(--border-strong)]" dir="rtl">
+            <div className="flex items-center justify-between mb-3">
+              <div className="hiss-refs-title !mb-0 flex items-center gap-2">
+                منابع و مراجع
+                <span className="text-[10px] font-normal text-[var(--ink-muted)]">
+                  (با کشیدن و رها کردن، شماره داخل براکت‌ها [۱] در کل متن خودکار جابه‌جا می‌شود)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestAddReference}
+                className="no-print inline-flex items-center gap-1 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink)] cursor-pointer"
+              >
+                <Plus className="w-3 h-3 text-[var(--accent)]" />
+                افزودن منبع
+              </button>
+            </div>
+
+            {references.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[var(--border-strong)] py-5 text-center text-xs text-[var(--ink-muted)]">
+                هنوز منبعی اضافه نشده است. در متن روی جای دلخواه کلیک کنید و دکمه «منبع» را بزنید.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {references.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    draggable
+                    onDragStart={() => setDragRefIdx(idx)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (overRefIdx !== idx) setOverRefIdx(idx);
+                    }}
+                    onDragLeave={() => {
+                      if (overRefIdx === idx) setOverRefIdx(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragRefIdx !== null) reorderReferences(dragRefIdx, idx);
+                      setDragRefIdx(null);
+                      setOverRefIdx(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragRefIdx(null);
+                      setOverRefIdx(null);
+                    }}
+                    className={`group flex items-start gap-2 rounded-xl border px-2.5 py-2 transition-all ${
+                      overRefIdx === idx && dragRefIdx !== idx
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : dragRefIdx === idx
+                        ? 'opacity-45 border-[var(--border-strong)] bg-[var(--surface-subtle)]'
+                        : 'border-transparent hover:border-[var(--border)] hover:bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      title="بکشید تا جابه‌جا شود"
+                      className="no-print mt-1 cursor-grab active:cursor-grabbing text-[var(--ink-muted)] hover:text-[var(--ink)] shrink-0"
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </button>
+
+                    <span className="mt-0.5 font-bold text-xs text-[var(--accent)] shrink-0 min-w-[2.1rem]">
+                      [{toPersianDigits(idx + 1)}]
+                    </span>
+
+                    <textarea
+                      ref={(el) => {
+                        if (el) refInputRefs.current.set(item.id, el);
+                        else refInputRefs.current.delete(item.id);
+                      }}
+                      rows={1}
+                      dir="auto"
+                      value={item.text}
+                      onChange={(e) =>
+                        onChange(
+                          nodes,
+                          footnotes,
+                          references.map((r) => (r.id === item.id ? { ...r, text: e.target.value } : r)),
+                        )
+                      }
+                      onInput={(e) => {
+                        const t = e.currentTarget;
+                        t.style.height = 'auto';
+                        t.style.height = `${t.scrollHeight}px`;
+                      }}
+                      className="flex-1 bg-transparent outline-none resize-none text-[13px] leading-6 text-[var(--ink)] overflow-hidden"
+                    />
+
+                    <div className="no-print flex items-center gap-0.5 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => reorderReferences(idx, idx - 1)}
+                        title="بالا بردن"
+                        className="p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === references.length - 1}
+                        onClick={() => reorderReferences(idx, idx + 1)}
+                        title="پایین بردن"
+                        className="p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeReference(item.id)}
+                        title="حذف منبع"
+                        className="p-0.5 text-[var(--ink-muted)] hover:text-[#b84032] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    );
+  },
+);
+RichBlockEditor.displayName = 'RichBlockEditor';

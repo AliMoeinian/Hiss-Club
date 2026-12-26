@@ -1,0 +1,616 @@
+import React, { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ArrowLeft,
+  Sparkles,
+  ShieldCheck,
+  HardDrive,
+  FileText,
+  Focus,
+  ArrowUpDown,
+  Table2,
+  BookMarked,
+  Check,
+} from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
+import { PERSIAN_FONTS } from '../lib/fonts';
+import { toPersianDigits } from '../lib/persianPolish';
+
+interface LandingPageProps {
+  existingName?: string | null;
+  onEnter: (name: string) => void;
+}
+
+const TYPEWRITER_LINES = [
+  'سکوت، بهترین هم‌اتاقیِ کلمات است.',
+  'تایپ کردن می‌تواند یکی از آرام‌ترین لذت‌ها باشد.',
+  'بدون چت، بدون تبلیغ؛ فقط تو و کاغذت.',
+  'مقاله، پایان‌نامه و یادداشت‌هایت، تمیز و ماندگار.',
+];
+
+/* ============================================================================
+   Live Animated Demo 1: Drag-and-Drop References Auto-Renumbering
+   ============================================================================ */
+const ReferenceSwapDemo: React.FC = () => {
+  const [swapped, setSwapped] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setSwapped((s) => !s), 2800);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const firstRefNum = swapped ? 2 : 1;
+  const secondRefNum = swapped ? 1 : 2;
+
+  const list = swapped
+    ? [
+        { id: 'b', text: 'Vaswani et al., Attention Is All You Need (2017)' },
+        { id: 'a', text: 'مهدی احمدی، «روان‌شناسی تمرکز عمیق»، ۱۴۰۳' },
+      ]
+    : [
+        { id: 'a', text: 'مهدی احمدی، «روان‌شناسی تمرکز عمیق»، ۱۴۰۳' },
+        { id: 'b', text: 'Vaswani et al., Attention Is All You Need (2017)' },
+      ];
+
+  return (
+    <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)]">
+      <div className="flex items-center justify-between mb-4">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+          <ArrowUpDown className="w-3.5 h-3.5 text-[var(--accent)]" />
+          جابه‌جایی خودکار رفرنس‌ها
+        </span>
+        <button
+          type="button"
+          onClick={() => setSwapped((s) => !s)}
+          className="text-[10px] font-bold text-[var(--accent)] bg-[var(--accent-soft)] rounded-full px-2.5 py-1 cursor-pointer hover:opacity-80"
+        >
+          تست جابه‌جایی
+        </button>
+      </div>
+
+      {/* Animated Persian sentence showing bracket citation flipping while ordinary `۹` stays untouched! */}
+      <p className="text-sm sm:text-[15px] leading-8 text-[var(--ink)] mb-5">
+        در بررسی <strong>۹</strong> پژوهش اخیر، اثر سکوت بر حافظه کاری تأیید شده است{' '}
+        <motion.span
+          key={`r1-${firstRefNum}`}
+          initial={{ scale: 1.3, backgroundColor: 'rgba(184,93,50,0.28)' }}
+          animate={{ scale: 1, backgroundColor: 'rgba(184,93,50,0.12)' }}
+          transition={{ duration: 0.4 }}
+          className="inline-block rounded px-1.5 font-bold text-[var(--accent)] text-xs mx-0.5"
+        >
+          [{toPersianDigits(firstRefNum)}]
+        </motion.span>{' '}
+        و معماری توجه نیز همین الگو را نشان می‌دهد{' '}
+        <motion.span
+          key={`r2-${secondRefNum}`}
+          initial={{ scale: 1.3, backgroundColor: 'rgba(184,93,50,0.28)' }}
+          animate={{ scale: 1, backgroundColor: 'rgba(184,93,50,0.12)' }}
+          transition={{ duration: 0.4 }}
+          className="inline-block rounded px-1.5 font-bold text-[var(--accent)] text-xs mx-0.5"
+        >
+          [{toPersianDigits(secondRefNum)}]
+        </motion.span>
+        .
+      </p>
+
+      <div className="space-y-2 pt-3 border-t border-[var(--border)]">
+        {list.map((item, idx) => (
+          <motion.div
+            key={item.id}
+            layout
+            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+            className="flex items-baseline gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs"
+          >
+            <span className="font-bold text-[var(--accent)] shrink-0">
+              [{toPersianDigits(idx + 1)}]
+            </span>
+            <span dir="auto" className="text-[var(--ink)] truncate">
+              {item.text}
+            </span>
+          </motion.div>
+        ))}
+      </div>
+      <div className="mt-3 text-[10px] text-[var(--ink-muted)]">
+        دقت کن: عدد معمولی <strong>۹</strong> در متن دست‌نخورده می‌ماند و فقط براکت رفرنس عوض می‌شود!
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   Live Animated Demo 2: Smart Persian Polish Morph
+   ============================================================================ */
+const PolishDemo: React.FC = () => {
+  const [polished, setPolished] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPolished((p) => !p), 3200);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)] flex flex-col justify-between">
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+            <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+            ویراستاری هوشمند فارسی
+          </span>
+          <button
+            type="button"
+            onClick={() => setPolished((p) => !p)}
+            className="text-[10px] font-bold text-[var(--ink-muted)] bg-[var(--surface-subtle)] rounded-full px-2.5 py-1 cursor-pointer hover:text-[var(--ink)]"
+          >
+            {polished ? 'نمایش متن خام' : 'اجرای اصلاح'}
+          </button>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {polished ? (
+            <motion.p
+              key="clean"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.3 }}
+              className="text-sm sm:text-[15.5px] leading-9 text-[var(--ink)]"
+            >
+              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">لطفاً</mark>{' '}
+              دقت کنید که{' '}
+              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
+                «برنامه‌نویسی»
+              </mark>{' '}
+              و{' '}
+              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
+                کتاب‌ها
+              </mark>{' '}
+              در این متن{' '}
+              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
+                واقعاً
+              </mark>{' '}
+              خواناتر{' '}
+              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
+                می‌شوند…
+              </mark>
+            </motion.p>
+          ) : (
+            <motion.p
+              key="raw"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.3 }}
+              className="text-sm sm:text-[15.5px] leading-9 text-[var(--ink-muted)]"
+            >
+              لطفا دقت کنید که "برنامه نویسی" و کتاب ها در این متن واقعا خواناتر می شوند ...
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-1.5 text-[10px]">
+        {['نیم‌فاصله', 'تنوین', 'گیومه «»', 'حروف ی/ک', 'سه‌نقطه …', 'کلمه تکراری'].map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2.5 py-1 text-[var(--ink-muted)] font-medium"
+          >
+            <Check className="w-2.5 h-2.5 text-[var(--accent)]" />
+            {tag}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   Minimal Auto-Cycling Persian Font Showcase (name changes + text morphs)
+   ============================================================================ */
+const FontShowcase: React.FC = () => {
+  const [idx, setIdx] = useState(0);
+  const current = PERSIAN_FONTS[idx];
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setIdx((i) => (i + 1) % PERSIAN_FONTS.length);
+    }, 2400);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-7 sm:px-8 sm:py-8 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.28)] text-center">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={current.id}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.35 }}
+          className="space-y-3"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] px-3.5 py-1 text-xs font-bold">
+            {current.labelFa}
+          </div>
+          <p
+            style={{ fontFamily: current.cssFamily }}
+            className="text-2xl sm:text-3xl leading-[1.9] text-[var(--ink)] max-w-2xl mx-auto"
+          >
+            در سکوت، کلمات زیباتر نوشته می‌شوند.
+          </p>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Subtle dot progress indicator */}
+      <div className="mt-5 flex items-center justify-center gap-1.5">
+        {PERSIAN_FONTS.map((f, i) => (
+          <span
+            key={f.id}
+            className={`h-1 rounded-full transition-all duration-300 ${
+              i === idx ? 'w-5 bg-[var(--accent)]' : 'w-1.5 bg-[var(--border-strong)]'
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   Main Animated Landing Page
+   ============================================================================ */
+export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter }) => {
+  const [nameInput, setNameInput] = useState(existingName || '');
+  const [nameModalOpen, setNameModalOpen] = useState(false);
+  const [lineIdx, setLineIdx] = useState(0);
+  const [charCount, setCharCount] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+
+  // Smooth typewriter cycle in Hero
+  useEffect(() => {
+    const full = TYPEWRITER_LINES[lineIdx];
+    const delay = deleting ? 26 : charCount === full.length ? 2000 : 52;
+    const t = window.setTimeout(() => {
+      if (!deleting && charCount < full.length) {
+        setCharCount((c) => c + 1);
+      } else if (!deleting && charCount === full.length) {
+        setDeleting(true);
+      } else if (deleting && charCount > 0) {
+        setCharCount((c) => c - 1);
+      } else {
+        setDeleting(false);
+        setLineIdx((i) => (i + 1) % TYPEWRITER_LINES.length);
+      }
+    }, delay);
+    return () => window.clearTimeout(t);
+  }, [charCount, deleting, lineIdx]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed) return;
+    onEnter(trimmed);
+  };
+
+  const handleHeaderStart = () => {
+    if (existingName && existingName.trim()) {
+      onEnter(existingName.trim());
+    } else {
+      setNameModalOpen(true);
+    }
+  };
+
+  return (
+    <div className="paper-grain min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)]">
+      {/* Minimal Header */}
+      <header className="sticky top-0 z-30 h-16 px-5 sm:px-8 max-w-6xl w-full mx-auto flex items-center justify-between bg-[var(--bg)]/85 backdrop-blur-md">
+        <BrandLogo size="md" animated showTag />
+        <button
+          type="button"
+          onClick={handleHeaderStart}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] text-[var(--bg)] px-4 sm:px-5 py-2 text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          {existingName ? 'بازگشت به نوشته‌ها' : 'شروع نوشتن'}
+          <ArrowLeft className="w-3.5 h-3.5" />
+        </button>
+      </header>
+
+      {/* Instant Name-Entry Modal when clicking "شروع نوشتن" */}
+      <AnimatePresence>
+        {nameModalOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setNameModalOpen(false)}
+              className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]"
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <motion.form
+                onSubmit={handleSubmit}
+                initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-6 shadow-2xl text-center"
+              >
+                <div className="flex justify-center mb-3">
+                  <BrandLogo size="sm" animated />
+                </div>
+                <h2 className="text-base font-bold text-[var(--ink)]">
+                  به اتاق نوشتن خوش آمدی
+                </h2>
+                <p className="text-xs text-[var(--ink-muted)] mt-1 mb-4">
+                  فقط اسمت را بنویس تا مستقیم وارد پنل نوشتن شوی.
+                </p>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  maxLength={32}
+                  dir="rtl"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="اسمت چیه؟ (مثلاً: سارا)"
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-3 text-sm text-center text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                />
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNameModalOpen(false)}
+                    className="rounded-2xl px-4 py-2.5 text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    انصراف
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[var(--ink)] text-[var(--bg)] py-2.5 text-xs font-bold hover:opacity-90 cursor-pointer"
+                  >
+                    ورود به پنل نوشتن
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </motion.form>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* HERO SECTION — Live Typewriter + Zero-Friction Local Entry */}
+      <section className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 px-5 sm:px-8">
+        <div className="max-w-4xl mx-auto text-center">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-2xl sm:rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-1.5 text-[11px] leading-5 font-medium text-[var(--ink-muted)] mb-7 shadow-sm max-w-[92vw]"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse shrink-0" />
+            <span>اختصاصی برای <strong className="text-[var(--ink)]">زبان فارسی</strong></span>
+            <span className="hidden sm:inline opacity-40">·</span>
+            <span className="hidden sm:inline">مناسب نوشتن متن و مقاله</span>
+            <span className="opacity-40">·</span>
+            <span>رایگان و بدون ثبت‌نام</span>
+          </motion.div>
+
+          <motion.h1
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08 }}
+            className="font-display text-5xl sm:text-6xl lg:text-[72px] leading-[1.15] text-[var(--ink)]"
+          >
+            در سکوت، <span className="text-[var(--accent)]">بنویس</span>.
+          </motion.h1>
+
+          <p className="mt-4 max-w-xl mx-auto text-sm sm:text-base leading-8 text-[var(--ink)]/85 font-medium">
+            ساخته‌شده فقط برای <strong>زبان شیرین فارسی</strong> — هم برای متن‌ها و یادداشت‌های آزاد،
+            هم برای مقاله‌ها و پایان‌نامه‌های علمی.
+          </p>
+
+          {/* LIVE TYPEWRITER SENTENCE */}
+          <div className="mt-6 h-10 sm:h-12 flex items-center justify-center">
+            <p className="text-base sm:text-xl text-[var(--ink-muted)] font-medium inline-flex items-center gap-0.5">
+              <span>{TYPEWRITER_LINES[lineIdx].slice(0, charCount)}</span>
+              <span
+                aria-hidden="true"
+                className="inline-block w-[2px] h-5 sm:h-6 bg-[var(--accent)] animate-pulse"
+              />
+            </p>
+          </div>
+
+          {/* 1-Field Local Name Entry (local-first — zero password/phone!) */}
+          <motion.form
+            id="start"
+            onSubmit={handleSubmit}
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.16 }}
+            className="mt-9 max-w-md mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-2 rounded-3xl sm:rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-[0_20px_50px_-28px_rgba(30,26,20,0.38)]"
+          >
+            <input
+              type="text"
+              dir="rtl"
+              required
+              maxLength={32}
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="اسمت چیه؟ (مثلاً: سارا)"
+              className="flex-1 bg-transparent px-4 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none text-center sm:text-right"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--ink)] text-[var(--bg)] px-6 py-3 text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+            >
+              {existingName ? 'ادامه نوشتن' : 'ورود به اتاق نوشتن'}
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          </motion.form>
+
+          <p className="mt-3 text-[11px] text-[var(--ink-muted)]">
+            فقط اسمت برای حساب محلی روی همین مرورگر ذخیره می‌شود — بدون ایمیل، بدون شماره و بدون رمز.
+          </p>
+        </div>
+      </section>
+
+      {/* LIVE ANIMATED SHOWCASES */}
+      <section className="py-12 sm:py-16 px-5 sm:px-8 max-w-6xl w-full mx-auto">
+        {/* Two Clear Modes: نوشتن متن vs نوشتن مقاله */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+          <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="text-xs font-bold text-[var(--ink)] mb-1">حالت «نوشتن متن»</div>
+            <p className="text-xs leading-6 text-[var(--ink-muted)]">
+              برای یادداشت روزانه، مقاله وبلاگی، کپشن، نامه و متن‌های آزاد فارسی — سبک، بدون شلوغی، همراه با حالت سکون، ماشین‌تحریر، اصلاح فارسی و خروجی PDF/Word.
+            </p>
+          </div>
+          <div className="rounded-3xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-5">
+            <div className="text-xs font-bold text-[var(--ink)] mb-1">حالت «نوشتن مقاله»</div>
+            <p className="text-xs leading-6 text-[var(--ink)]/80">
+              برای پژوهش، گزارش دانشگاهی و پایان‌نامه فارسی — به‌علاوه مدیریت <strong>منابع و ارجاع [۱] درگ‌انددراپ</strong>، <strong>پاورقی دوزبانه</strong>، <strong>تصویر با کپشن</strong> و <strong>جدول علمی LaTeX</strong>.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <ReferenceSwapDemo />
+          <PolishDemo />
+        </div>
+
+        {/* Live Interactive Famous Persian Fonts Showcase */}
+        <FontShowcase />
+
+        {/* Second Row: Focus + Table Booktabs + Footnote Preview */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* Focus Mode Mini Card */}
+          <motion.div
+            whileHover={{ y: -3 }}
+            className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm"
+          >
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)] mb-3">
+              <Focus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              حالت سکون و ماشین‌تحریر
+            </div>
+            <div className="space-y-2 text-xs leading-6">
+              <p className="opacity-25">وقتی روی یک فکر کار می‌کنی، بقیه صفحه آرام محو می‌شود.</p>
+              <p className="text-[var(--ink)] font-medium">
+                فقط همین جمله فعال روشن می‌ماند تا تمرکزت نشکند.
+              </p>
+              <p className="opacity-25">خط نوشتن هم همیشه در میانه صفحه ثابت می‌ماند.</p>
+            </div>
+          </motion.div>
+
+          {/* Academic Table + Caption Card */}
+          <motion.div
+            whileHover={{ y: -3 }}
+            className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm"
+          >
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)] mb-3">
+              <Table2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              جدول تعاملی LaTeX و عادی
+            </div>
+            <div className="text-[10.5px] text-center text-[var(--ink-muted)] mb-1.5">
+              <strong className="text-[var(--ink)]">جدول ۱:</strong> نمونه Booktabs
+            </div>
+            <table className="w-full text-[11px] border-t-2 border-b-2 border-[var(--ink)]">
+              <thead>
+                <tr className="border-b border-[var(--ink)]">
+                  <th className="py-1 text-right">روش</th>
+                  <th className="py-1 text-right">دقت</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="py-1">معمولی</td>
+                  <td className="py-1">۸۲٪</td>
+                </tr>
+                <tr>
+                  <td className="py-1">هیس‌کلاب</td>
+                  <td className="py-1 font-bold text-[var(--accent)]">۹۸٪</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="mt-2.5 text-[10px] text-[var(--ink-muted)]">
+              عنوان بالا یا پایین جدول + هشدار هوشمند اگر جدول حذف شود و در متن به آن ارجاع مانده باشد.
+            </p>
+          </motion.div>
+
+          {/* Footnote & Export Card */}
+          <motion.div
+            whileHover={{ y: -3 }}
+            className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm flex flex-col justify-between"
+          >
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)] mb-3">
+                <BookMarked className="w-3.5 h-3.5 text-[var(--accent)]" />
+                پاورقی دوزبانه + Word و PDF
+              </div>
+              <p className="text-xs leading-7 text-[var(--ink)]">
+                داخل متن فارسی، بالانویس دقیقاً با عدد فارسی می‌افتد
+                <sup className="text-[var(--accent)] font-bold mx-0.5">۱</sup>.
+              </p>
+              <div
+                dir="ltr"
+                className="mt-3 pt-2.5 border-t border-[var(--border)] text-[11px] text-[var(--ink-muted)] text-left"
+              >
+                <strong className="text-[var(--ink)]">1.</strong> Aligned left in English digits.
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-medium text-[var(--ink-muted)]">
+              <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">Word (.docx)</span>
+              <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">PDF A4</span>
+              <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">۷ فونت فارسی</span>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* TRUST & PRIVACY STRIP */}
+      <section className="py-12 px-5 sm:px-8 max-w-5xl w-full mx-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center sm:text-right">
+          {[
+            {
+              icon: HardDrive,
+              title: 'ذخیره هوشمند و دائمی',
+              desc: 'بعد از چند ثانیه مکث در تایپ، نوشته‌ها و عکس‌ها روی همین مرورگر ذخیره می‌شوند و با تعویض تب هیچ‌چیز نمی‌پرد.',
+            },
+            {
+              icon: ShieldCheck,
+              title: 'بدون لاگین و بدون آپلود',
+              desc: 'تمام متن‌ها و تصاویر فقط روی سیستم خودت می‌مانند. هر وقت بخواهی می‌توانی بکاپ بگیری یا همه را پاک کنی.',
+            },
+            {
+              icon: FileText,
+              title: 'مخصوص متن‌های جدی فارسی',
+              desc: 'بی‌نازنین، وزیرمتن، نسخ و امیری — هم برای یادداشت روزانه و هم برای مقاله و پایان‌نامه.',
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/70 p-5"
+            >
+              <item.icon className="w-5 h-5 text-[var(--accent)] mx-auto sm:mx-0 mb-2.5" />
+              <h3 className="text-sm font-bold text-[var(--ink)]">{item.title}</h3>
+              <p className="text-xs leading-6 text-[var(--ink-muted)] mt-1.5">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="mt-auto border-t border-[var(--border)] py-8 px-5 sm:px-8 text-center text-xs text-[var(--ink-muted)]">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
+          <BrandLogo size="sm" animated={false} />
+          <span className="hidden sm:inline opacity-40">·</span>
+          <span>ساخته‌شده با عشق برای همه کسانی که دوست دارن بنویسند.</span>
+          <span className="hidden sm:inline opacity-40">·</span>
+          <a
+            href="https://alimoeinian.top"
+            target="_blank"
+            rel="noopener noreferrer"
+            dir="ltr"
+            className="font-medium text-[var(--ink)] hover:text-[var(--accent)] underline underline-offset-4 transition-colors"
+          >
+            alimoeinian.top
+          </a>
+        </div>
+      </footer>
+    </div>
+  );
+};
