@@ -1,0 +1,102 @@
+import { test, expect } from 'vitest';
+import {
+  docStructureToMarkdown,
+  getOrderedFootnotes,
+  markdownToDocStructure,
+} from '../src/lib/docModel';
+import { polishPersianText } from '../src/lib/persianPolish';
+import { computeColumnMath } from '../src/lib/tableMath';
+import { parseDocumentBlocks, renderMarkdownToHtml, stripMarkdownForCopy } from '../src/lib/markdown';
+import { scanTableFigureMentions } from '../src/lib/autoRefCheck';
+import type { DocNode, TableStyle } from '../src/types';
+
+test('40 sources and 20 footnotes keep their identity', () => {
+  const refs = Array.from({ length: 40 }, (_, i) => ({
+    id: 'ref_' + i,
+    text: 'https://example.org/' + i,
+  }));
+  const foot = Array.from({ length: 20 }, (_, i) => ({ id: 'fn_' + i, text: 'Example ' + i }));
+  const source =
+    refs.map((r) => '[@' + r.id + ']').join(' ') + foot.map((f) => '[^' + f.id + ']').join(' ');
+  const text = polishPersianText(source, { digitStyle: 'fa' }).text;
+  expect(text).toBe(source);
+  const nodes: DocNode[] = [{ type: 'paragraph', text: text + ' ۹ و ۱۰', id: 'abc' }];
+  const md = docStructureToMarkdown(nodes, foot, refs.reverse());
+  expect(md).toContain('[10] [9]');
+  expect(md).toContain('۹ و ۱۰');
+  expect(getOrderedFootnotes(nodes, [...foot].reverse()).ordered.map((f) => f.id)).toEqual(
+    foot.map((f) => f.id),
+  );
+  const parsed = parseDocumentBlocks(md);
+  expect(parsed.references).toHaveLength(40);
+  expect(parsed.footnotes).toHaveLength(20);
+  expect(renderMarkdownToHtml(md).match(/class="hiss-cite-ref"/g)).toHaveLength(40);
+});
+for (const style of ['normal', 'latex', 'zebra', 'minimal', 'editorial'] as TableStyle[]) {
+  for (const captionPosition of ['top', 'bottom'] as const) {
+    test(style + ' ' + captionPosition, () => {
+      const table = {
+        style,
+        captionPosition,
+        caption: 'N = 50',
+        headers: ['A', 'B'],
+        aligns: ['left', 'right'] as ('left' | 'right')[],
+        rows: [
+          ['', '-۲'],
+          ['A|B', '2.5'],
+        ],
+      };
+      const md = docStructureToMarkdown([{ id: 'a', type: 'table', table }], []);
+      expect(parseDocumentBlocks(md).blocks[0]).toMatchObject({ table });
+    });
+  }
+}
+test.each([
+  ['sum', '۱'],
+  ['min', '-۲'],
+  ['max', '۳'],
+  ['avg', '۰٫۵'],
+  ['count', '۲'],
+] as const)('summary %s', (op, n) => {
+  const result = computeColumnMath([['۳'], ['-2'], ['99'], ['']], 0, op, [2]);
+  expect(result.replace('.', '٫')).toContain(n);
+});
+test('cross references never rewrite text', () => {
+  const node = { id: 'a', type: 'paragraph' as const, text: 'جدول ۲ و شکل اول' };
+  expect(scanTableFigureMentions([node])).toHaveLength(2);
+  expect(node.text).toBe('جدول ۲ و شکل اول');
+});
+test.each([500, 5000, 15000, 50000, 100000])(
+  'large Persian corpus %i',
+  (size) => {
+    const source = 'مقاله '.repeat(size).trim();
+    const md = docStructureToMarkdown([{ id: 'a', type: 'paragraph', text: source }], []);
+    expect(md).toBe(source);
+    expect(renderMarkdownToHtml(md).replace(/<[^>]+>/g, '')).toBe(source);
+    expect(polishPersianText(md, { digitStyle: 'fa' }).text).toBe(source);
+  },
+  25000,
+);
+
+test('legacy nested lists, citations and plain numbers', () => {
+  const input = '- یک\n  - دو\n    - سه\n\nمتن [1] و 123\n\n[@1]: Book';
+  const model = markdownToDocStructure(input);
+  expect(docStructureToMarkdown(model.nodes, model.footnotes, model.references)).toBe(input);
+});
+test('100 references and 50 notes', () => {
+  const refs = Array.from({ length: 100 }, (_, i) => ({ id: 'ref_' + i, text: 'Article ' + i }));
+  const foot = Array.from({ length: 50 }, (_, i) => ({ id: 'fn_' + i, text: 'Note ' + i }));
+  const text =
+    refs.map((r) => '[@' + r.id + ']').join(' ') + foot.map((f) => '[^' + f.id + ']').join(' ');
+  const md = docStructureToMarkdown([{ id: 'n', type: 'paragraph', text }], foot, refs);
+  const parsed = parseDocumentBlocks(md);
+  expect(parsed.references).toHaveLength(100);
+  expect(parsed.footnotes).toHaveLength(50);
+});
+
+test('plain text retains scientific values, sources, footnotes and summary', () => {
+  const md =
+    'نتیجه [1] [^1]\n\n:::table-latex A\n| A | B |\n| --- | --- |\n| P(A\\|B) | 7 |\n:::summary | a | sum 7 |\n:::\n\n[^1]: Note\n[@1]: Article';
+  const text = stripMarkdownForCopy(md);
+  for (const value of ['P(A|B)', 'sum 7', 'Note', '[1] Article']) expect(text).toContain(value);
+});

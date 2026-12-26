@@ -155,24 +155,23 @@ for (const w of TANWEEN_WORDS) {
 // Protect code blocks, links, footnote markers, images, and table delimiters from mutation
 function protectSegments(text: string): { masked: string; restore: (s: string) => string } {
   const tokens: string[] = [];
-  const store = (m: string) => {
-    const id = `\uE000${tokens.length}\uE001`;
-    tokens.push(m);
-    return id;
-  };
-  let masked = text.replace(/```[\s\S]*?```/g, store);
-  masked = masked.replace(/\\begin\{[\s\S]*?\\end\{[^}]+\}/g, store);
-  masked = masked.replace(/:::table-latex[\s\S]*?:::/g, store);
-  masked = masked.replace(/`[^`\n]+`/g, store);
-  masked = masked.replace(/!\[[^\]]*\]\([^)]+\)/g, store);
-  masked = masked.replace(/\[\^[^\]]+\]/g, store);
-  masked = masked.replace(/\[@[^\]]+\]/g, store);
-  masked = masked.replace(/https?:\/\/[^\s)]+/g, store);
-  return {
-    masked,
-    restore: (s: string) =>
-      s.replace(/\uE000(\d+)\uE001/g, (_, idx) => tokens[Number(idx)] ?? ''),
-  };
+  // One pass prevents nested masks. The delimiter never occurs in the source.
+  let start = '\uE000';
+  while (text.includes(start)) start += start;
+  const pattern = /```[\s\S]*?```|`[^`\n]+`|\\begin\{[\s\S]*?\\end\{[^}]+\}|:::table-latex[\s\S]*?:::|!\[[^\n]*?\]\([^)]+\)|\[(?:\^|@)[^\]]+\]|\{\{\/?font(?::[\w-]+)?\}\}|https?:\/\/[^\s]+|[\w.+-]{1,64}@[\w.-]{1,255}\.[a-z]{2,}|10\.\d{4,9}\/[^\s]+|\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/gi;
+  const masked = text.replace(pattern, value => {
+    const index = tokens.push(value) - 1;
+    return start + index.toString(16).replace(/\d/g, n => String.fromCharCode(71 + Number(n))) + '\uE001';
+  });
+  return {masked, restore(value) {
+    let index = 0;
+    const result = value.replace(new RegExp(start + '([a-fG-P]+)\\uE001', 'g'), (_, key: string) => {
+      const id = parseInt(key.replace(/[G-P]/g, c => String(c.charCodeAt(0)-71)), 16);
+      if (id !== index++) index = -Infinity;
+      return tokens[id] ?? '';
+    });
+    return index === tokens.length ? result : text;
+  }};
 }
 
 export const DEFAULT_POLISH_OPTIONS: PolishOptions = {
@@ -189,6 +188,7 @@ export const DEFAULT_POLISH_OPTIONS: PolishOptions = {
 
 export function findRepeatedWords(text: string): string[] {
   const words = text
+    .replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '')
     .replace(/[#>*_`~|\-\[\]().,،؛؟!:«»"]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 2);
@@ -264,7 +264,7 @@ export function polishPersianText(
   // 4. Tanween & Hamza common words
   if (cfg.fixTanween) {
     const tanPattern = new RegExp(
-      `(^|[\\s«(])(${Object.keys(TANWEEN_FIX).join('|')})(?=[\\s.,،؛؟!:)»]|$)`,
+      `(^|[\\s«(\\uE001])(${Object.keys(TANWEEN_FIX).join('|')})(?=[\\s.,،؛؟!:)»\\uE000]|$)`,
       'g',
     );
     text = text.replace(tanPattern, (_, pre, word) => {
@@ -277,7 +277,7 @@ export function polishPersianText(
   if (cfg.fixHalfSpaces) {
     // Spaced می / نمی prefixes
     text = text.replace(
-      /(^|[\s«(])(ن?می)\s+([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})/g,
+      /(^|[\s«(\uE001])(ن?می)\s+([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})/g,
       (_, pre, pfx, word) => {
         halfSpaces++;
         return `${pre}${pfx}${ZWNJ}${word}`;
@@ -300,7 +300,7 @@ export function polishPersianText(
 
     // Spaced plural suffixes
     text = text.replace(
-      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]+)\s+(ها(?:ی|یی|یم|یت|یش|یمان|یتان|یشان|مان|تان|شان|ست)?)(?=[\s.,،؛؟!:)»]|$)/g,
+      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]+)\s+(ها(?:ی|یی|یم|یت|یش|یمان|یتان|یشان|مان|تان|شان|ست)?)(?=[\s.,،؛؟!:)»\uE000]|$)/g,
       (_, stem, suf) => {
         halfSpaces++;
         return `${stem}${ZWNJ}${suf}`;
@@ -309,7 +309,7 @@ export function polishPersianText(
 
     // Joined plural suffixes
     text = text.replace(
-      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{3,})(ها(?:ی|یی|یم|یت|یش|یمان|یتان|یشان|مان|تان|شان|ست)?)(?=[\s.,،؛؟!:)»]|$)/g,
+      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{3,})(ها(?:ی|یی|یم|یت|یش|یمان|یتان|یشان|مان|تان|شان|ست)?)(?=[\s.,،؛؟!:)»\uE000]|$)/g,
       (m, stem, suf) => {
         const full = stem + suf;
         if (HA_EXCEPTIONS.has(full) || stem.endsWith(ZWNJ)) return m;
@@ -321,7 +321,7 @@ export function polishPersianText(
 
     // Spaced تر / ترین
     text = text.replace(
-      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})\s+(تر(?:ین)?)(?=[\s.,،؛؟!:)»]|$)/g,
+      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]{2,})\s+(تر(?:ین)?)(?=[\s.,،؛؟!:)»\uE000]|$)/g,
       (m, stem, suf) => {
         if (TAR_EXCEPTIONS.has(stem + suf)) return m;
         halfSpaces++;
@@ -331,7 +331,7 @@ export function polishPersianText(
 
     // ه-ending indefinite/possessive/verb suffixes
     text = text.replace(
-      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]+ه)\s+(ای|ام|ات|اش|ایم|اید|اند)(?=[\s.,،؛؟!:)»]|$)/g,
+      /([آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی]+ه)\s+(ای|ام|ات|اش|ایم|اید|اند)(?=[\s.,،؛؟!:)»\uE000]|$)/g,
       (_, stem, suf) => {
         halfSpaces++;
         return `${stem}${ZWNJ}${suf}`;
@@ -429,6 +429,7 @@ export function polishPersianText(
 
 export function countWords(text: string): number {
   const cleaned = text
+    .replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[\^[^\]]+\]:?/g, ' ')
     .replace(/[#>*_`~|\-\[\]()]/g, ' ')

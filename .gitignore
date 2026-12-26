@@ -39,4 +39,8 @@ Desktop.ini
 
 # Local scratch / internal draft notes
 hisclub_explanation.md
+/roadmap to launch.md
 scratch/
+scratch-*.log
+/test-results/
+/playwright-report/

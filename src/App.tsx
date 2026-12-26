@@ -1,54 +1,150 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { LandingPage } from './pages/LandingPage';
-import { WriterPage } from './pages/WriterPage';
-import { SharedNotePage } from './pages/SharedNotePage';
+const WriterPage = React.lazy(() =>
+  import('./pages/WriterPage').then((m) => ({ default: m.WriterPage })),
+);
+import pages from './publicPages.json';
+import { Boundary } from './components/Recovery';
 import { loadProfile, saveProfile } from './lib/storage';
 import type { LocalProfile } from './types';
+
+const PAGE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const PageStage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 18, scale: 0.992 }}
+    animate={{ opacity: 1, y: 0, scale: 1 }}
+    exit={{ opacity: 0, y: -14, scale: 0.992 }}
+    transition={{ duration: 0.34, ease: PAGE_EASE }}
+    className="relative min-h-screen"
+  >
+    {/* Subtle quiet-ink sweep line on every page enter/load */}
+    <motion.div
+      aria-hidden="true"
+      initial={{ scaleX: 1, opacity: 0.85 }}
+      animate={{ scaleX: 0, opacity: 0 }}
+      transition={{ duration: 0.72, ease: PAGE_EASE }}
+      className="no-print pointer-events-none fixed top-0 inset-x-0 h-[2.5px] z-[120] origin-right bg-[var(--accent)]"
+    />
+    {children}
+  </motion.div>
+);
 
 function AppRoutes() {
   const [profile, setProfile] = useState<LocalProfile | null>(() => loadProfile());
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleEnter = (name: string) => {
-    const saved = saveProfile(name);
+    let saved: LocalProfile;
+    try {
+      saved = saveProfile(name);
+    } catch {
+      alert('مرورگر اجازه ذخیره محلی نمی‌دهد. پیش از شروع دسترسی حافظه را بررسی کنید.');
+      return;
+    }
     setProfile(saved);
     navigate('/');
   };
 
+  const viewKey = `${location.pathname}:${profile ? 'writer' : 'landing'}`;
+
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={
-          profile ? (
-            <WriterPage
-              profile={profile}
-              onRenameProfile={(name) => setProfile(saveProfile(name))}
-              onResetAccount={() => {
-                setProfile(null);
-                navigate('/');
-              }}
-            />
-          ) : (
-            <LandingPage existingName={null} onEnter={handleEnter} />
-          )
-        }
-      />
-      <Route
-        path="/welcome"
-        element={<LandingPage existingName={profile?.name || null} onEnter={handleEnter} />}
-      />
-      <Route path="/p/:slug" element={<SharedNotePage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <AnimatePresence mode="wait" initial>
+      <Routes location={location} key={viewKey}>
+        <Route
+          path="/"
+          element={
+            <PageStage>
+              {profile ? (
+                <WriterPage
+                  profile={profile}
+                  onRenameProfile={(name) => {
+                    try {
+                      setProfile(saveProfile(name));
+                    } catch {
+                      alert('نام ذخیره نشد');
+                    }
+                  }}
+                  onResetAccount={() => {
+                    setProfile(null);
+                    navigate('/');
+                  }}
+                />
+              ) : (
+                <LandingPage existingName={null} onEnter={handleEnter} />
+              )}
+            </PageStage>
+          }
+        />
+        <Route
+          path="/welcome"
+          element={
+            <PageStage>
+              <LandingPage existingName={profile?.name || null} onEnter={handleEnter} />
+            </PageStage>
+          }
+        />
+        {Object.entries(pages).map(([path, [title, ...paragraphs]]) => (
+          <Route
+            key={path}
+            path={'/' + path}
+            element={
+              <PageStage>
+                <main className="max-w-2xl mx-auto py-16 px-6 leading-9">
+                  <h1 className="text-3xl">{title}</h1>
+                  {paragraphs.map((t) => (
+                    <p className="my-5" key={t}>
+                      {t}
+                    </p>
+                  ))}
+                  {path === 'contact' && (
+                    <a href="https://alimoeinian.top" rel="noreferrer">
+                      alimoeinian.top
+                    </a>
+                  )}
+                  <p>
+                    <a href="/">بازگشت به هیس‌کلاب</a>
+                  </p>
+                </main>
+              </PageStage>
+            }
+          />
+        ))}
+        <Route
+          path="*"
+          element={
+            <PageStage>
+              <main className="p-10">
+                این صفحه در دسترس نیست. <a href="/">هیس‌کلاب</a>
+              </main>
+            </PageStage>
+          }
+        />
+      </Routes>
+    </AnimatePresence>
   );
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <Boundary>
+          <React.Suspense
+            fallback={
+              <div role="status" className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--bg)] text-[var(--ink-muted)]">
+                <div className="w-8 h-[2px] rounded-full bg-[var(--accent)] animate-pulse" />
+                <span className="text-xs font-medium">در حال آماده‌سازی اتاق نوشتن…</span>
+              </div>
+            }
+          >
+            <AppRoutes />
+          </React.Suspense>
+        </Boundary>
+      </BrowserRouter>
+    </MotionConfig>
   );
 }

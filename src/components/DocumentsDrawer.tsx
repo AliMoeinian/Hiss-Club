@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../components/DialogFocus'
 import React, { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -24,6 +25,7 @@ interface DocumentsDrawerProps {
   onTogglePin: (id: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  onHistory:()=>void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
 }
@@ -51,13 +53,16 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
   onTogglePin,
   onDuplicate,
   onDelete,
+  onHistory,
   onExportBackup,
   onImportBackup,
 }) => {
+  useDialogFocus(open,onClose)
   const [query, setQuery] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
+    if(!open)return []
     const q = query.trim().toLowerCase();
     const sorted = [...docs].sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -69,7 +74,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
         d.title.toLowerCase().includes(q) ||
         d.content.toLowerCase().includes(q),
     );
-  }, [docs, query]);
+  }, [docs, query,open]);
 
   return (
     <AnimatePresence>
@@ -87,7 +92,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="no-print fixed top-0 right-0 bottom-0 z-50 w-full max-w-[330px] flex flex-col border-l border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl"
+            role="dialog" aria-modal="true" aria-label="نوشته‌های من" tabIndex={-1} className="no-print fixed top-0 right-0 bottom-0 z-50 w-full max-w-[330px] flex flex-col border-l border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl"
           >
             {/* Header */}
             <div className="px-5 h-16 flex items-center justify-between border-b border-[var(--border)]">
@@ -107,7 +112,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
                   onClick={onClose}
                   title="بستن"
                   className="p-2 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-                >
+                 aria-label="بستن">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -138,6 +143,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
                   const isActive = doc.id === activeId;
                   const words = countWords(doc.content);
                   const preview = doc.content
+                    .replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '')
                     .replace(/:::[^\n]*/g, ' ')
                     .replace(/\[\^[^\]]+\]:?[^\n]*/g, ' ')
                     .replace(/\[@[^\]]+\]:?[^\n]*/g, ' ')
@@ -149,7 +155,10 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
                     .slice(0, 68);
                   return (
                     <div
-                      key={doc.id}
+                      key={doc.id} tabIndex={0}
+                      onKeyDown={event=>{
+                        if(event.key==='Enter'&&event.target===event.currentTarget){onSelect(doc.id);onClose()}
+                      }}
                       onClick={() => {
                         onSelect(doc.id);
                         onClose();
@@ -217,7 +226,7 @@ export const DocumentsDrawer: React.FC<DocumentsDrawerProps> = ({
               )}
             </div>
 
-            {/* Footer Backup Controls */}
+            <button className="text-xs p-3 underline" onClick={onHistory}>بازیابی نسخه‌های قبلی و نوشته‌های حذف‌شده</button>
             <div className="p-3 border-t border-[var(--border)] flex items-center gap-2">
               <button
                 onClick={onExportBackup}

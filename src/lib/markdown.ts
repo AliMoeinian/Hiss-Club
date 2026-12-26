@@ -1,4 +1,5 @@
 import type { ParsedTable, StoredImage, TableStyle } from '../types';
+import { getFontOption, isFontFamilyId, stripFontMarkers } from './fonts';
 import { toEnglishDigits, toPersianDigits } from './persianPolish';
 
 export interface NestedListItem {
@@ -59,11 +60,16 @@ function parseAlignRow(sepLine: string): Array<'right' | 'center' | 'left'> {
 }
 
 function splitMdRow(line: string): string[] {
-  return line
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split('|')
-    .map((c) => c.trim());
+  const cells = [''];
+  const raw = line.trim().replace(/^\||\|$/g, '');
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '|') cells.push('');
+    else if (raw[i] === '\\' && ['\\','|','n'].includes(raw[i+1])) {
+      const c = raw[++i];
+      cells[cells.length-1] += c === 'n' ? '\n' : c;
+    } else cells[cells.length-1] += raw[i];
+  }
+  return cells.map(cell => cell.trim());
 }
 
 function isMdSepRow(line: string): boolean {
@@ -288,7 +294,7 @@ export function parseDocumentBlocks(source: string): ParsedDocument {
         i++;
       }
       i++; // skip closing :::
-      const imgM = (inner[0] || '').match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      const imgM = (inner[0] || '').match(/^!\[(.*)\]\(([^)]+)\)$/);
       if (imgM) {
         figureCount++;
         blocks.push({
@@ -303,7 +309,7 @@ export function parseDocumentBlocks(source: string): ParsedDocument {
     }
 
     // Image with optional caption: `![توضیح تصویر](hiss-img:img_xxx)` or `https://...`
-    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    const imgMatch = trimmed.match(/^!\[(.*)\]\(([^)]+)\)$/);
     if (imgMatch) {
       flushPara();
       figureCount++;
@@ -386,7 +392,26 @@ function renderInlineHtml(
   fnMap: Map<string, FootnoteItem>,
   refNums: Set<string> = new Set(),
 ): string {
+  // Extremely long unformatted RTL runs are expensive to lay out as one line box.
+  // Keep the original textContent and leave Markdown tokens intact.
+  if (raw.length > 12000 && !/[\[*\x60{]/.test(raw)) {
+    const pieces: string[] = [];
+    let offset = 0;
+    while (offset < raw.length) {
+      const space = raw.length - offset > 3000 ? raw.indexOf(' ', offset + 2400) : -1;
+      const end = space < 0 ? raw.length : space + 1;
+      pieces.push('<span class="long-run">' + escapeHtml(raw.slice(offset, end)) + '</span>');
+      offset = end;
+    }
+    return pieces.join('');
+  }
   let out = escapeHtml(raw);
+  // Inline per-selection font spans (strict allowlist — zero XSS risk!)
+  out = out.replace(/\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}/g, (match, id: string, inner: string) => {
+    if (!isFontFamilyId(id)) return match;
+    const css = getFontOption(id).cssFamily.replace(/"/g, '&quot;');
+    return `<span class="hiss-font-span" style="font-family:${css}">${inner}</span>`;
+  });
   // Inline code
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   // Bold & italic
@@ -466,12 +491,12 @@ export function renderMarkdownToHtml(
           const id = b.src.slice('hiss-img:'.length);
           resolvedSrc = imagesMap[id]?.dataUrl || '';
         }
-        const safeSrc = /^(data:image\/|https?:\/\/)/.test(resolvedSrc) ? resolvedSrc : '';
+        const safeSrc = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(resolvedSrc) ? resolvedSrc : '';
         if (safeSrc) {
           const capHtml = b.caption
             ? `<figcaption style="margin:${b.captionPosition === 'top' ? '0 0 0.65rem' : '0.65rem 0 0'}"><strong>شکل ${toPersianDigits(b.figureNum)}:</strong> ${renderInlineHtml(b.caption, fnMap, refNums)}</figcaption>`
             : '';
-          const imgHtml = `<img src="${safeSrc}" alt="${escapeHtml(b.caption)}" />`;
+          const imgHtml = `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(b.caption)}" />`;
           parts.push(
             `<figure class="hiss-figure">${b.captionPosition === 'top' ? capHtml + imgHtml : imgHtml + capHtml}</figure>`,
           );
@@ -567,21 +592,27 @@ export function renderMarkdownToHtml(
 }
 
 export function stripMarkdownForCopy(source: string): string {
-  const { blocks, footnotes } = parseDocumentBlocks(source);
+  const { blocks, footnotes, references } = parseDocumentBlocks(source);
+  const clean = (s: string) => stripFontMarkers(s);
   const out: string[] = [];
   for (const b of blocks) {
-    if (b.type === 'heading' || b.type === 'blockquote') out.push(b.text);
-    else if (b.type === 'paragraph') out.push(b.lines.join('\n'));
-    else if (b.type === 'list') out.push(b.items.map((x, idx) => (b.ordered ? `${idx + 1}. ${x}` : `• ${x}`)).join('\n'));
+    if (b.type === 'heading' || b.type === 'blockquote') out.push(clean(b.text));
+    else if (b.type === 'paragraph') out.push(clean(b.lines.join('\n')));
+    else if (b.type === 'list') out.push(b.items.map((x, idx) => (b.ordered ? `${idx + 1}. ${clean(x)}` : `• ${clean(x)}`)).join('\n'));
     else if (b.type === 'hr') out.push('────────');
-    else if (b.type === 'image' && b.caption) out.push(`[شکل ${toPersianDigits(b.figureNum)}: ${b.caption}]`);
+    else if (b.type === 'image' && b.caption) out.push(`[شکل ${toPersianDigits(b.figureNum)}: ${clean(b.caption)}]`);
     else if (b.type === 'table') {
-      const cap = b.table.caption ? `جدول ${toPersianDigits(b.tableNum)}: ${b.table.caption}\n` : '';
-      out.push(cap + [b.table.headers.join(' | '), ...b.table.rows.map((r) => r.join(' | '))].join('\n'));
+      const cap = b.table.caption ? `جدول ${toPersianDigits(b.tableNum)}: ${clean(b.table.caption)}\n` : '';
+      const summary = (b.table as ParsedTable & {_computedSummary?: string[]})._computedSummary;
+      const rows = [b.table.headers, ...b.table.rows, ...(summary ? [summary] : [])];
+      out.push(cap + rows.map(row=>row.map(clean).join(' | ')).join('\n'));
     }
   }
+  if (references.length > 0) {
+    out.push('منابع\n' + references.map(r=>'['+r.num+'] '+clean(r.text)).join('\n'));
+  }
   if (footnotes.length > 0) {
-    out.push('────────\n' + footnotes.map((f) => `${f.enNumber}. ${f.text}`).join('\n'));
+    out.push('────────\n' + footnotes.map((f) => `${f.enNumber}. ${clean(f.text)}`).join('\n'));
   }
   return out.join('\n\n').trim();
 }

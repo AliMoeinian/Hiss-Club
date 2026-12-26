@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../components/DialogFocus'
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, Download, Trash2, LogOut } from 'lucide-react';
@@ -29,6 +30,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
   onResetAccount,
   onOpenLanding,
 }) => {
+  useDialogFocus(open,onClose)
   const [name, setName] = useState(profile.name);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
@@ -59,7 +61,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="حساب محلی" tabIndex={-1} className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
@@ -73,7 +75,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
                   }}
                   className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X aria-label="بستن" className="w-4 h-4" />
                 </button>
               </div>
 
@@ -140,7 +142,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
                 ) : (
                   <div className="rounded-xl border border-[#b84032]/35 bg-[#b84032]/8 p-3 space-y-2">
                     <p className="text-[11px] text-[#8f2a1f] font-medium">
-                      مطمئن هستید؟ تمام نوشته‌ها پاک می‌شوند و فقط یک صفحه خالی می‌ماند.
+                      مطمئن هستید؟ نوشته‌ها، سوابق و تصاویر این مرورگر پاک می‌شوند. ابتدا پشتیبان بگیرید.
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -165,7 +167,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
 
                 <button
                   onClick={() => {
-                    if (window.confirm('حساب محلی و تمام نوشته‌های این مرورگر پاک شوند؟ این عمل قابل برگشت نیست.')) {
+                    if (window.confirm('نام، نوشته‌ها، تصویرها، سوابق و تنظیمات این مرورگر پاک شوند؟ فایل‌های دانلودی یا انتشارهای قبلی حذف نمی‌شوند. این عمل قابل برگشت نیست.')) {
                       onResetAccount();
                       onClose();
                     }

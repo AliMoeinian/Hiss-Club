@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../components/DialogFocus'
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { DigitStyle, EditorSettings, FontScale, MeasureWidth, PaperTheme } from '../types';
@@ -28,6 +29,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
   wordGoal,
   onWordGoalChange,
 }) => {
+  useDialogFocus(open,onClose)
   return (
     <AnimatePresence>
       {open && (
@@ -38,9 +40,9 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className="no-print fixed top-14 left-4 sm:left-6 z-40 w-[290px] max-h-[82vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 shadow-xl space-y-4"
+            role="dialog" aria-modal="true" aria-label="تنظیمات" tabIndex={-1} className="no-print fixed top-14 left-4 sm:left-6 z-40 w-[290px] max-h-[82vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 shadow-xl space-y-4"
           >
-            {/* Paper Surface Theme */}
+            <button className="text-xs underline" onClick={onClose}>بستن تنظیمات</button>
             <div>
               <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-2">
                 رنگ کاغذ
@@ -77,9 +79,10 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
             {/* Famous Persian Font Picker */}
             <div>
               <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-1.5">
-                فونت نوشتار (اعمال در Word و PDF)
+                فونت نوشتار
               </div>
               <div className="grid grid-cols-2 gap-1.5">
+                <p className="col-span-2 text-[11px] leading-5">بی‌نازنین، بی‌زر و بی‌تیتر باید روی دستگاه نصب باشند. در غیر این صورت فونت جایگزین نمایش داده می‌شود.</p>
                 {PERSIAN_FONTS.map((f) => {
                   const active = settings.fontFamily === f.id;
                   return (

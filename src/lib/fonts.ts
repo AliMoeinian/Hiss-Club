@@ -84,3 +84,13 @@ export const PERSIAN_FONTS: FontOption[] = [
 export function getFontOption(id: FontFamilyId): FontOption {
   return PERSIAN_FONTS.find((f) => f.id === id) || PERSIAN_FONTS[2];
 }
+
+const FONT_ID_SET = new Set<string>(PERSIAN_FONTS.map((f) => f.id));
+
+export function isFontFamilyId(value: string): value is FontFamilyId {
+  return FONT_ID_SET.has(value);
+}
+
+export function stripFontMarkers(text: string): string {
+  return text.replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '');
+}

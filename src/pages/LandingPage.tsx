@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../components/DialogFocus'
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -256,11 +257,170 @@ const FontShowcase: React.FC = () => {
 };
 
 /* ============================================================================
+   Live Animated Demo 3: Interactive Table Styles Carousel
+   (LaTeX Booktabs → Normal Grid → Editorial Dark Header)
+   ============================================================================ */
+const TABLE_SLIDES = [
+  {
+    id: 'latex' as const,
+    label: 'علمی (LaTeX)',
+    caption: 'جدول ۱: مقایسه Booktabs',
+  },
+  {
+    id: 'normal' as const,
+    label: 'عادی',
+    caption: 'جدول ۱: نمای جدولی استاندارد',
+  },
+  {
+    id: 'editorial' as const,
+    label: 'ادیتوریال',
+    caption: 'جدول ۱: گزارش و ارائه',
+  },
+];
+
+const TableShowcaseCard: React.FC = () => {
+  const [slideIdx, setSlideIdx] = useState(0);
+  const slide = TABLE_SLIDES[slideIdx];
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSlideIdx((i) => (i + 1) % TABLE_SLIDES.length);
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <motion.div
+      whileHover={{ y: -3 }}
+      className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm flex flex-col justify-between"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+            <Table2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+            جدول‌های تعاملی
+          </div>
+          <div className="inline-flex items-center gap-1">
+            {TABLE_SLIDES.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSlideIdx(i)}
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-medium transition-all cursor-pointer ${
+                  i === slideIdx
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                    : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="min-h-[116px] flex flex-col justify-center overflow-hidden">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={slide.id}
+              initial={{ opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 16 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="text-[10.5px] text-center text-[var(--ink-muted)] mb-1.5">
+                <strong className="text-[var(--ink)]">{slide.caption}</strong>
+              </div>
+              {slide.id === 'latex' && (
+                <table className="w-full text-[11px] border-t-2 border-b-2 border-[var(--ink)]">
+                  <thead>
+                    <tr className="border-b border-[var(--ink)]">
+                      <th className="py-1.5 px-1 text-right">روش</th>
+                      <th className="py-1.5 px-1 text-right">دقت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="py-1.5 px-1">معمولی</td>
+                      <td className="py-1.5 px-1">۸۲٪</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5 px-1">هیس‌کلاب</td>
+                      <td className="py-1.5 px-1 font-bold text-[var(--accent)]">۹۸٪</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+              {slide.id === 'normal' && (
+                <table className="w-full text-[11px] border-collapse border border-[var(--border-strong)]">
+                  <thead className="bg-[var(--surface-subtle)]">
+                    <tr>
+                      <th className="py-1.5 px-2 text-right border border-[var(--border-strong)]">ویژگی</th>
+                      <th className="py-1.5 px-2 text-center border border-[var(--border-strong)]">وضعیت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="py-1.5 px-2 border border-[var(--border-strong)]">جمع و میانگین</td>
+                      <td className="py-1.5 px-2 text-center font-bold text-[#2f6653] border border-[var(--border-strong)]">✓</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5 px-2 border border-[var(--border-strong)]">درج تصویر</td>
+                      <td className="py-1.5 px-2 text-center font-bold text-[#2f6653] border border-[var(--border-strong)]">✓</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+              {slide.id === 'editorial' && (
+                <table className="w-full text-[11px] border-collapse rounded-lg overflow-hidden">
+                  <thead className="bg-[var(--ink)] text-[var(--bg)]">
+                    <tr>
+                      <th className="py-1.5 px-2 text-right">بخش</th>
+                      <th className="py-1.5 px-2 text-left">تعداد</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-[var(--border)] bg-[var(--bg)]">
+                      <td className="py-1.5 px-2">مقدمه</td>
+                      <td className="py-1.5 px-2 text-left">۴۲۰</td>
+                    </tr>
+                    <tr className="bg-[var(--surface-subtle)] font-bold">
+                      <td className="py-1.5 px-2">جمع کل</td>
+                      <td className="py-1.5 px-2 text-left text-[var(--accent)]">۱٬۲۵۰</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2">
+        <div className="flex items-center justify-center gap-1.5">
+          {TABLE_SLIDES.map((s, i) => (
+            <span
+              key={s.id}
+              className={`h-1 rounded-full transition-all duration-300 ${
+                i === slideIdx ? 'w-5 bg-[var(--accent)]' : 'w-1.5 bg-[var(--border-strong)]'
+              }`}
+            />
+          ))}
+        </div>
+        <p className="text-[10.5px] leading-5 text-[var(--ink-muted)]">
+          ۵ سبک جدول با جمع و میانگین خودکار، نشان‌های ✓ و ✗ — به‌همراه درج <strong>تصویر با توضیح</strong> در دل نوشته.
+        </p>
+      </div>
+    </motion.div>
+  );
+};
+
+/* ============================================================================
    Main Animated Landing Page
    ============================================================================ */
 export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter }) => {
   const [nameInput, setNameInput] = useState(existingName || '');
   const [nameModalOpen, setNameModalOpen] = useState(false);
+  useDialogFocus(nameModalOpen,()=>setNameModalOpen(false))
   const [lineIdx, setLineIdx] = useState(0);
   const [charCount, setCharCount] = useState(0);
   const [deleting, setDeleting] = useState(false);
@@ -331,7 +491,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96 }}
-                className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-6 shadow-2xl text-center"
+                role="dialog" aria-modal="true" aria-label="شروع نوشتن" tabIndex={-1} className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-6 shadow-2xl text-center"
               >
                 <div className="flex justify-center mb-3">
                   <BrandLogo size="sm" animated />
@@ -340,7 +500,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
                   به اتاق نوشتن خوش آمدی
                 </h2>
                 <p className="text-xs text-[var(--ink-muted)] mt-1 mb-4">
-                  فقط اسمت را بنویس تا مستقیم وارد پنل نوشتن شوی.
+                  نام و نوشته‌ها فقط در این مرورگر می‌مانند. برای انتقال یا نگهداری، پشتیبان بگیر.
                 </p>
                 <input
                   type="text"
@@ -445,13 +605,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
           </motion.form>
 
           <p className="mt-3 text-[11px] text-[var(--ink-muted)]">
-            فقط اسمت برای حساب محلی روی همین مرورگر ذخیره می‌شود — بدون ایمیل، بدون شماره و بدون رمز.
+            نام نمایشی و نوشته‌ها در همین مرورگر ذخیره می‌شوند. برای نگهداری و انتقال، پشتیبان بگیر.
           </p>
         </div>
       </section>
 
       {/* LIVE ANIMATED SHOWCASES */}
       <section className="py-12 sm:py-16 px-5 sm:px-8 max-w-6xl w-full mx-auto">
+        <div className="mb-8 sm:mb-10 flex justify-center sm:justify-start">
+          <a
+            href="/help/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-xs sm:text-sm font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shadow-sm"
+          >
+            آشنایی با امکانات هیس!
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </a>
+        </div>
         {/* Two Clear Modes: نوشتن متن vs نوشتن مقاله */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
           <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
@@ -463,7 +632,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
           <div className="rounded-3xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-5">
             <div className="text-xs font-bold text-[var(--ink)] mb-1">حالت «نوشتن مقاله»</div>
             <p className="text-xs leading-6 text-[var(--ink)]/80">
-              برای پژوهش، گزارش دانشگاهی و پایان‌نامه فارسی — به‌علاوه مدیریت <strong>منابع و ارجاع [۱] درگ‌انددراپ</strong>، <strong>پاورقی دوزبانه</strong>، <strong>تصویر با کپشن</strong> و <strong>جدول علمی LaTeX</strong>.
+              برای پژوهش، گزارش دانشگاهی و پایان‌نامه فارسی — به‌علاوه مدیریت <strong>منابع و ارجاع [۱] با <span dir="ltr">Drag &amp; Drop</span></strong>، <strong>پاورقی دوزبانه</strong>، <strong>تصویر با توضیح</strong> و <strong>جدول علمی LaTeX</strong>.
             </p>
           </div>
         </div>
@@ -496,40 +665,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             </div>
           </motion.div>
 
-          {/* Academic Table + Caption Card */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm"
-          >
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)] mb-3">
-              <Table2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-              جدول تعاملی LaTeX و عادی
-            </div>
-            <div className="text-[10.5px] text-center text-[var(--ink-muted)] mb-1.5">
-              <strong className="text-[var(--ink)]">جدول ۱:</strong> نمونه Booktabs
-            </div>
-            <table className="w-full text-[11px] border-t-2 border-b-2 border-[var(--ink)]">
-              <thead>
-                <tr className="border-b border-[var(--ink)]">
-                  <th className="py-1 text-right">روش</th>
-                  <th className="py-1 text-right">دقت</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="py-1">معمولی</td>
-                  <td className="py-1">۸۲٪</td>
-                </tr>
-                <tr>
-                  <td className="py-1">هیس‌کلاب</td>
-                  <td className="py-1 font-bold text-[var(--accent)]">۹۸٪</td>
-                </tr>
-              </tbody>
-            </table>
-            <p className="mt-2.5 text-[10px] text-[var(--ink-muted)]">
-              عنوان بالا یا پایین جدول + هشدار هوشمند اگر جدول حذف شود و در متن به آن ارجاع مانده باشد.
-            </p>
-          </motion.div>
+          {/* Academic & Standard Tables Carousel Card */}
+          <TableShowcaseCard />
 
           {/* Footnote & Export Card */}
           <motion.div
@@ -555,7 +692,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-medium text-[var(--ink-muted)]">
               <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">Word (.docx)</span>
               <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">PDF A4</span>
-              <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">۷ فونت فارسی</span>
+              <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5">۹ گزینه فونت فارسی</span>
             </div>
           </motion.div>
         </div>
@@ -567,8 +704,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
           {[
             {
               icon: HardDrive,
-              title: 'ذخیره هوشمند و دائمی',
-              desc: 'بعد از چند ثانیه مکث در تایپ، نوشته‌ها و عکس‌ها روی همین مرورگر ذخیره می‌شوند و با تعویض تب هیچ‌چیز نمی‌پرد.',
+              title: 'ذخیره خودکار محلی',
+              desc: 'پس از مکث در تایپ، نوشته روی همین مرورگر ذخیره می‌شود. از نوشته‌های مهمت نسخه پشتیبان بگیر.',
             },
             {
               icon: ShieldCheck,
@@ -610,6 +747,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             alimoeinian.top
           </a>
         </div>
+        <nav className="flex justify-center gap-4 flex-wrap mt-5 underline"><a href="/help/">راهنما</a><a href="/privacy/">حریم خصوصی</a><a href="/terms/">شرایط استفاده</a><a href="/contact/">تماس</a><a href="/about/">درباره ما</a><a href="/faq/">پرسش‌های متداول</a></nav>
       </footer>
     </div>
   );

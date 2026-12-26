@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../components/DialogFocus'
 import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ImagePlus, Plus, Trash2, BookMarked, Table2, Quote } from 'lucide-react';
@@ -19,6 +20,7 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
   onClose,
   onInsert,
 }) => {
+  useDialogFocus(open,onClose)
   const fileRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState('');
   const [captionPos, setCaptionPos] = useState<'top' | 'bottom'>('bottom');
@@ -29,8 +31,8 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
 
   const handleFile = (f: File | null) => {
     if (!f) return;
-    if (!f.type.startsWith('image/')) {
-      setErr('لطفاً یک فایل تصویری معتبر انتخاب کنید.');
+    if(f.size>12*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(f.type)) {
+      setErr('تصویر PNG، JPEG یا WebP تا ۱۲ مگابایت انتخاب کنید.');
       return;
     }
     setErr(null);
@@ -55,7 +57,9 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
     }
     setBusy(true);
     try {
+      const id=document.getElementById('workspace')?.dataset.doc
       const saved = await saveImageFile(selectedFile);
+      if(!id || document.getElementById('workspace')?.dataset.doc!==id)return
       onInsert(`hiss-img:${saved.id}`, caption.trim(), captionPos);
       resetAndClose();
     } catch (e) {
@@ -81,14 +85,14 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="pointer-events-auto w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="درج تصویر" tabIndex={-1} className="pointer-events-auto w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
                   <ImagePlus className="w-4 h-4 text-[var(--accent)]" />
                   درج تصویر و زیرنویس (کپشن)
                 </h3>
-                <button onClick={resetAndClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer">
+                <button onClick={resetAndClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer" aria-label="بستن">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -199,6 +203,7 @@ export const FootnoteInsertModal: React.FC<FootnoteInsertModalProps> = ({
   onClose,
   onInsert,
 }) => {
+  useDialogFocus(open,onClose)
   const [text, setText] = useState('');
 
   const handleAdd = (e: React.FormEvent) => {
@@ -226,14 +231,14 @@ export const FootnoteInsertModal: React.FC<FootnoteInsertModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="pointer-events-auto w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="درج پاورقی" tabIndex={-1} className="pointer-events-auto w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
                   <BookMarked className="w-4 h-4 text-[var(--accent)]" />
                   افزودن پاورقی (Footnote)
                 </h3>
-                <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer">
+                <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer" aria-label="بستن">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -298,6 +303,7 @@ export const TableInsertModal: React.FC<TableInsertModalProps> = ({
   onClose,
   onInsert,
 }) => {
+  useDialogFocus(open,onClose)
   const [style, setStyle] = useState<TableStyle>('latex');
   const [caption, setCaption] = useState('');
   const [captionPos, setCaptionPos] = useState<'top' | 'bottom'>('top');
@@ -365,14 +371,14 @@ export const TableInsertModal: React.FC<TableInsertModalProps> = ({
                   }
                 }
               }}
-              className="pointer-events-auto w-full max-w-2xl rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl max-h-[88vh] overflow-y-auto"
+              role="dialog" aria-modal="true" aria-label="درج جدول" tabIndex={-1} className="pointer-events-auto w-full max-w-2xl rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl max-h-[88vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
                   <Table2 className="w-4 h-4 text-[var(--accent)]" />
                   درج جدول تعاملی (عادی یا LaTeX Booktabs)
                 </h3>
-                <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer">
+                <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer" aria-label="بستن">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -598,6 +604,7 @@ export const ReferenceInsertModal: React.FC<ReferenceInsertModalProps> = ({
   onSelectExisting,
   onAddNew,
 }) => {
+  useDialogFocus(open,onClose)
   const [rawText, setRawText] = useState('');
   const [author, setAuthor] = useState('');
   const [year, setYear] = useState('');
@@ -648,14 +655,14 @@ export const ReferenceInsertModal: React.FC<ReferenceInsertModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="pointer-events-auto w-full max-w-lg rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
+              role="dialog" aria-modal="true" aria-label="درج منبع" tabIndex={-1} className="pointer-events-auto w-full max-w-lg rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
                   <Quote className="w-4 h-4 text-[var(--accent)]" />
                   درج ارجاع و منبع درون‌متنی [۱]
                 </h3>
-                <button onClick={resetAndClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer">
+                <button onClick={resetAndClose} className="p-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] cursor-pointer" aria-label="بستن">
                   <X className="w-4 h-4" />
                 </button>
               </div>

@@ -13,8 +13,13 @@ export function makeNodeId(prefix = 'n'): string {
 export function markdownToDocStructure(content: string): {
   nodes: DocNode[];
   footnotes: FootnoteEntry[];
+  references: ReferenceEntry[];
 } {
   const parsed = parseDocumentBlocks(content || '');
+  const references = parsed.references.map((r) => ({ id: 'ref_' + r.num, text: r.text }));
+  const numbers = new Set(parsed.references.map((r) => r.num));
+  const cite = (value: string) =>
+    value.replace(/\[(\d+)\]/g, (raw, n) => (numbers.has(n) ? '[@ref_' + n + ']' : raw));
   const footnotes: FootnoteEntry[] = parsed.footnotes.map((f) => ({
     id: f.key,
     text: f.text,
@@ -29,14 +34,25 @@ export function markdownToDocStructure(content: string): {
     } else if (b.type === 'blockquote') {
       nodes.push({ id: makeNodeId('q'), type: 'blockquote', text: b.text });
     } else if (b.type === 'list') {
-      const text = b.items
-        .map((it, idx) => (b.ordered ? `${idx + 1}. ${it}` : `- ${it}`))
-        .join('\n');
+      const text =
+        b.nestedItems
+          ?.map(
+            (item, i) =>
+              '  '.repeat(item.level) + (item.ordered ? String(i + 1) + '. ' : '- ') + item.text,
+          )
+          .join('\n') ??
+        b.items.map((it, idx) => (b.ordered ? `${idx + 1}. ${it}` : `- ${it}`)).join('\n');
       nodes.push({ id: makeNodeId('p'), type: 'paragraph', text });
     } else if (b.type === 'hr') {
       nodes.push({ id: makeNodeId('p'), type: 'paragraph', text: '---' });
     } else if (b.type === 'image') {
-      nodes.push({ id: makeNodeId('img'), type: 'image', src: b.src, caption: b.caption, captionPosition: b.captionPosition });
+      nodes.push({
+        id: makeNodeId('img'),
+        type: 'image',
+        src: b.src,
+        caption: b.caption,
+        captionPosition: b.captionPosition,
+      });
     } else if (b.type === 'table') {
       nodes.push({ id: makeNodeId('tbl'), type: 'table', table: b.table });
     }
@@ -45,7 +61,17 @@ export function markdownToDocStructure(content: string): {
   if (nodes.length === 0) {
     nodes.push({ id: makeNodeId('p'), type: 'paragraph', text: '' });
   }
-  return { nodes, footnotes };
+  if (references.length)
+    for (const n of nodes) {
+      if ('text' in n) n.text = cite(n.text);
+      else if (n.type === 'image') n.caption = cite(n.caption);
+      else {
+        n.table.caption = cite(n.table.caption);
+        n.table.headers = n.table.headers.map(cite);
+        n.table.rows = n.table.rows.map((r) => r.map(cite));
+      }
+    }
+  return { nodes, footnotes, references };
 }
 
 /**
@@ -69,10 +95,10 @@ export function docStructureToMarkdown(
       n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote'
         ? n.text
         : n.type === 'image'
-        ? n.caption
-        : n.type === 'table'
-        ? [n.table.caption, ...n.table.headers, ...n.table.rows.flat()].join(' ')
-        : '';
+          ? n.caption
+          : n.type === 'table'
+            ? [n.table.caption, ...n.table.headers, ...n.table.rows.flat()].join(' ')
+            : '';
     let m: RegExpExecArray | null;
     while ((m = re.exec(str)) !== null) register(m[1].trim());
   }
@@ -102,7 +128,7 @@ export function docStructureToMarkdown(
     } else if (n.type === 'blockquote') {
       parts.push(`> ${remapRefs(n.text)}`);
     } else if (n.type === 'image') {
-      const cap = remapRefs(n.caption).replace(/[\[\]]/g, '');
+      const cap = remapRefs(n.caption);
       if (n.captionPosition === 'top') {
         parts.push(`:::figure-top\n![${cap}](${n.src})\n:::`);
       } else {
@@ -110,9 +136,10 @@ export function docStructureToMarkdown(
       }
     } else if (n.type === 'table') {
       const t = n.table;
-      const cleanCell = (c: string) => remapRefs(c).replace(/\|/g, '/').trim() || ' ';
+      const cleanCell = (c: string) =>
+        remapRefs(c).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '\\n').trim() || ' ';
       const header = `| ${t.headers.map(cleanCell).join(' | ')} |`;
-      const sep = `| ${t.headers.map(() => '---').join(' | ')} |`;
+      const sep = `| ${t.headers.map((_, i) => (t.aligns[i] === 'left' ? '---:' : t.aligns[i] === 'center' ? ':---:' : '---')).join(' | ')} |`;
       const rows = t.rows.map(
         (r) => `| ${t.headers.map((_, i) => cleanCell(r[i] || '')).join(' | ')} |`,
       );
@@ -173,12 +200,16 @@ export function getOrderedFootnotes(
   const seen: string[] = [];
   const re = /\[\^([^\]]+)\]/g;
   for (const n of nodes) {
-    if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote') {
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(n.text)) !== null) {
-        const key = m[1].trim();
-        if (!seen.includes(key)) seen.push(key);
-      }
+    const value =
+      n.type === 'image'
+        ? n.caption
+        : n.type === 'table'
+          ? [n.table.caption, ...n.table.headers, ...n.table.rows.flat()].join(' ')
+          : n.text;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(value)) !== null) {
+      const key = m[1].trim();
+      if (!seen.includes(key)) seen.push(key);
     }
   }
   for (const f of footnotes) {
@@ -219,5 +250,5 @@ export function ensureDocStructure(doc: WritingDoc): {
     };
   }
   const parsed = markdownToDocStructure(doc.content || '');
-  return { ...parsed, references: doc.references || [] };
+  return { ...parsed, references: parsed.references.length ? parsed.references : doc.references || [] };
 }

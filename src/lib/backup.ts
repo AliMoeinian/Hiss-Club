@@ -1,0 +1,167 @@
+import { z } from 'zod';
+import type { WritingDoc, EditorSettings, StoredImage } from '../types';
+import { getImagesMap, extractImageIdsFromMarkdown } from './imageStore';
+import { downloadTextFile } from './storage';
+
+const id = z.string().regex(/^[\w-]{1,128}$/);
+const text = z.string();
+const unique = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size === items.length;
+const entries = z.array(z.object({ id, text })).refine(unique);
+const caption = { caption: text, captionPosition: z.enum(['top', 'bottom']).optional() };
+const table = z
+  .object({
+    ...caption,
+    style: z.enum(['latex', 'normal', 'zebra', 'minimal', 'editorial']),
+    headers: z.array(text).min(1).max(200),
+    rows: z.array(z.array(text)).max(10000),
+    aligns: z.array(z.enum(['left', 'center', 'right'])),
+    summary: z
+      .object({
+        enabled: z.boolean(),
+        ops: z.array(z.enum(['none', 'sum', 'avg', 'min', 'max', 'count'])),
+        excludedRows: z.array(z.number().int().nonnegative()).optional(),
+      })
+      .optional(),
+  })
+  .refine(
+    (t) => t.headers.length === t.aligns.length && t.rows.every((r) => r.length === t.headers.length),
+  );
+const node = z.discriminatedUnion('type', [
+  z.object({ id, type: z.literal('paragraph'), text }),
+  z.object({ id, type: z.literal('blockquote'), text }),
+  z.object({
+    id,
+    type: z.literal('heading'),
+    level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    text,
+  }),
+  z.object({ id, type: z.literal('image'), src: z.string().regex(/^hiss-img:img_[\w-]+$/), ...caption }),
+  z.object({ id, type: z.literal('table'), table }),
+]);
+const date = text.refine((s) => Number.isFinite(Date.parse(s)));
+export const documents = z
+  .array(
+    z.object({
+      id,
+      title: text,
+      content: text,
+      docMode: z.enum(['note', 'article']).optional(),
+      nodes: z.array(node).refine(unique).optional(),
+      footnotes: entries.optional(),
+      references: entries.optional(),
+      pinned: z.boolean(),
+      wordGoal: z.number().nonnegative(),
+      createdAt: date,
+      updatedAt: date,
+    }),
+  )
+  .min(1)
+  .refine(unique);
+export const preferences = z.object({
+  theme: z.enum(['cream', 'sage', 'paper', 'night']),
+  focusScope: z.enum(['off', 'paragraph', 'sentence']),
+  typewriterMode: z.boolean(),
+  showLineStats: z.boolean(),
+  fontScale: z.enum(['sm', 'md', 'lg', 'xl']),
+  fontFamily: z.enum([
+    'bnazanin',
+    'bzar',
+    'btitr',
+    'vazirmatn',
+    'amiri',
+    'harmattan',
+    'noto-naskh',
+    'markazi',
+    'reem-kufi',
+  ]),
+  measureWidth: z.enum(['narrow', 'comfortable', 'wide']),
+  digitStyle: z.enum(['fa', 'en', 'keep']),
+});
+const image = z
+  .object({
+    id: z.string().regex(/^img_[\w-]+$/),
+    name: text,
+    mime: z.enum(['image/png', 'image/jpeg']),
+    dataUrl: z
+      .string()
+      .max(12000000)
+      .regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/),
+    width: z.number().int().positive().max(1400),
+    height: z.number().int().positive().max(1400),
+    createdAt: date,
+  })
+  .refine((img) => img.dataUrl.startsWith('data:' + img.mime + ';'));
+const archive = z.object({
+  version: z.literal(2),
+  createdAt: date,
+  docs: documents,
+  settings: preferences,
+  images: z.array(image).refine(unique),
+});
+export const limit = 100 * 1024 * 1024;
+export function mediaIds(docs: WritingDoc[]) {
+  return [
+    ...new Set(
+      docs.flatMap((d) => [
+        ...extractImageIdsFromMarkdown(d.content),
+        ...(d.nodes ?? []).flatMap((n) => (n.type === 'image' ? [n.src.slice(9)] : [])),
+      ]),
+    ),
+  ];
+}
+export async function downloadBackup(docs: WritingDoc[], settings: EditorSettings) {
+  const ids = mediaIds(docs);
+  const images = Object.values(await getImagesMap(ids));
+  if (images.length !== ids.length) throw Error('تصویر پیدا نشد');
+  const data = JSON.stringify(
+    archive.parse({ version: 2, createdAt: new Date().toISOString(), docs, settings, images }),
+  );
+  if (new Blob([data]).size > limit) throw Error('حجم زیاد');
+  downloadTextFile('hissclub-' + Date.now() + '.json', data, 'application/json');
+}
+export async function readBackup(file: File) {
+  if (file.size === 0) throw Error('فایل پشتیبان خالی است.');
+  if (file.size > limit) throw Error('حجم فایل پشتیبان بیش از سقف مجاز است.');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await file.text());
+  } catch {
+    throw Error('ساختار فایل JSON نامعتبر است.');
+  }
+  if (Array.isArray(raw)) {
+    const docs = documents.parse(raw);
+    const ids = mediaIds(docs);
+    const existing = await getImagesMap(ids);
+    return {
+      docs,
+      images: [] as StoredImage[],
+      settings: undefined,
+      missing: ids.filter((id) => !existing[id]).length,
+    };
+  }
+  const parsed = archive.parse(raw);
+  const ids = new Set(mediaIds(parsed.docs));
+  if (ids.size !== parsed.images.length || parsed.images.some((i) => !ids.has(i.id)))
+    throw Error('تصویر ناقص');
+  const mapping = new Map<string, string>();
+  for (const img of parsed.images) {
+    const decoded = new Image();
+    decoded.src = img.dataUrl;
+    await decoded.decode();
+    if (decoded.naturalWidth !== img.width || decoded.naturalHeight !== img.height)
+      throw Error('تصویر نامعتبر');
+    const next =
+      'img_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('_');
+    mapping.set(img.id, next);
+    img.id = next;
+  }
+  for (const doc of parsed.docs) {
+    doc.content = doc.content.replace(
+      /(!\[.*?\]\(hiss-img:)(img_\w+)\)/g,
+      (_, prefix, key) => prefix + mapping.get(key) + ')',
+    );
+    for (const n of doc.nodes ?? [])
+      if (n.type === 'image') n.src = 'hiss-img:' + mapping.get(n.src.slice(9));
+  }
+  return { ...parsed, missing: 0 };
+}

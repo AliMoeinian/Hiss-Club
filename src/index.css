@@ -563,3 +563,20 @@ section.hiss-footnotes .hiss-fn-num {
     border-color: #d4d4d8 !important;
   }
 }
+
+[role="dialog"] { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain }
+:focus-visible:not([contenteditable]) { outline: 2px solid var(--accent); outline-offset: 3px }
+[contenteditable] { scroll-margin-block: 6rem; overflow-wrap: anywhere }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior:auto !important }
+}
+@media print {
+  img {max-height: 240mm; object-fit:contain}
+  tr, figcaption {break-inside:avoid}
+  thead {display:table-header-group}
+  table {overflow-wrap:anywhere}
+}
+
+::highlight(hiss-sentence) { background-color: var(--accent-soft); color: var(--ink) }
+
+.quiet-prose .long-run { display: block; }

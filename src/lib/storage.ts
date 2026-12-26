@@ -20,7 +20,7 @@ const WELCOME_DOC_CONTENT = `درود به سکوت.
 
 اینجا «هیس!» است؛ یک کاغذ آرام و بدون شلوغی برای نوشتن مقاله‌ها، یادداشت‌ها، پایان‌نامه‌ها و هر فکری که نیاز به تمرکز خالص دارد.[^1]
 
-از نوار پایین می‌توانی **تصویر با توضیح**، **پاورقی**، **جدول عادی یا علمی (LaTeX)** و در حالت **نوشتن مقاله** حتی **منابع درگ‌انددراپ** اضافه کنی.
+از نوار پایین می‌توانی **تصویر با توضیح**، **پاورقی**، **جدول عادی یا علمی (LaTeX)** و در حالت **نوشتن مقاله** حتی **منابع Drag & Drop** اضافه کنی.
 
 > با ابزار **اصلاح فارسی** می‌توانید نیم‌فاصله‌ها، تنوین‌ها، حروف عربی، گیومه فارسی و فاصله‌گذاری علائم را با یک کلیک مرتب کنید و در صورت نیاز برگردانید.
 
@@ -76,21 +76,10 @@ export function saveProfile(name: string): LocalProfile {
 }
 
 export function clearProfileAndAllData(): void {
-  localStorage.removeItem(PROFILE_KEY);
-  localStorage.removeItem(DOCS_KEY);
-  localStorage.removeItem(ACTIVE_ID_KEY);
+  for(const key of [PROFILE_KEY,DOCS_KEY,ACTIVE_ID_KEY,SETTINGS_KEY,'hissclub_shared_notes_v1']) localStorage.removeItem(key);
 }
 
-export function loadDocs(): WritingDoc[] {
-  try {
-    const raw = localStorage.getItem(DOCS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as WritingDoc[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // ignore corrupt storage
-  }
+export function initialDocs(): WritingDoc[] {
   const now = new Date().toISOString();
   const initial: WritingDoc[] = [
     {
@@ -104,21 +93,13 @@ export function loadDocs(): WritingDoc[] {
       updatedAt: now,
     },
   ];
-  saveDocs(initial);
+
   return initial;
 }
 
-export function saveDocs(docs: WritingDoc[]): boolean {
-  try {
-    localStorage.setItem(DOCS_KEY, JSON.stringify(docs));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function loadActiveDocId(docs: WritingDoc[]): string {
-  const saved = localStorage.getItem(ACTIVE_ID_KEY);
+  let saved=null;
+  try{saved=localStorage.getItem(ACTIVE_ID_KEY)}catch{return docs[0]?.id || ''}
   if (saved && docs.some((d) => d.id === saved)) return saved;
   return docs[0]?.id || '';
 }

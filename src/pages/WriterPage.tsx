@@ -1,3 +1,6 @@
+import {boot,useLibrary} from '../lib/useLibrary'
+import type {Library} from '../lib/library'
+import {Recovery} from '../components/Recovery'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -26,6 +29,7 @@ import {
   ListOrdered,
   IndentIncrease,
   IndentDecrease,
+  Type,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { RichBlockEditor, type RichBlockEditorHandle } from '../components/RichBlockEditor';
@@ -53,7 +57,7 @@ import {
   makeNodeId,
   tryParsePastedLatexTable,
 } from '../lib/docModel';
-import { getFontOption } from '../lib/fonts';
+import { getFontOption, PERSIAN_FONTS } from '../lib/fonts';
 import {
   extractImageIdsFromMarkdown,
   getImagesMap,
@@ -61,23 +65,18 @@ import {
 } from '../lib/imageStore';
 import { renderMarkdownToHtml } from '../lib/markdown';
 import {
-  clearProfileAndAllData,
   createBlankDoc,
-  DOCS_KEY,
-  downloadTextFile,
   loadActiveDocId,
-  loadDocs,
   loadSettings,
   saveActiveDocId,
-  saveDocs,
   saveSettings,
-  SETTINGS_KEY,
 } from '../lib/storage';
 import type {
   DocMode,
   DocNode,
   EditorSettings,
   FocusScope,
+  FontFamilyId,
   FootnoteEntry,
   LocalProfile,
   MeasureWidth,
@@ -99,15 +98,30 @@ const MEASURE_CLASS: Record<MeasureWidth, string> = {
   wide: 'max-w-[900px]',
 };
 
-export const WriterPage: React.FC<WriterPageProps> = ({
+export function WriterPage(props:WriterPageProps){
+  const [state,setState]=useState<Library|null>(null)
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    let active=true
+    boot().then(data=>{if(active)setState(data)}).catch(()=>{if(active)setFailed(true)})
+    return ()=>{active=false}
+  },[])
+  if(failed)return <Recovery/>
+  return state?<Workspace {...props} initial={state}/>:<p role="status">در حال خواندن نوشته‌ها…</p>
+}
+
+const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
+  initial,
   profile,
   onRenameProfile,
   onResetAccount,
 }) => {
   const navigate = useNavigate();
-  const [docs, setDocs] = useState<WritingDoc[]>(() => loadDocs());
-  const [activeId, setActiveId] = useState<string>(() => loadActiveDocId(loadDocs()));
-  const [settings, setSettings] = useState<EditorSettings>(() => loadSettings());
+  const [settings,setSettings]=useState(loadSettings)
+  const library=useLibrary(initial,settings,setSettings)
+  const {docs,setDocs,savedAt}=library
+  const [activeId,setActiveId]=useState(()=>loadActiveDocId(initial.docs))
+  const [settingsError,setSettingsError]=useState(false)
 
   const [previewMode, setPreviewMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -118,16 +132,17 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   const [footnoteModalOpen, setFootnoteModalOpen] = useState(false);
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
   const [tableModalOpen, setTableModalOpen] = useState(false);
+  const [fontPickerOpen, setFontPickerOpen] = useState(false);
+  const [selectionFont, setSelectionFont] = useState<FontFamilyId | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [imagesMap, setImagesMap] = useState<Record<string, StoredImage>>({});
   const [chromeQuiet, setChromeQuiet] = useState(false);
   const quietTimerRef = useRef<number | null>(null);
-  const [savedAt, setSavedAt] = useState<'dirty' | 'saving' | 'saved'>('saved');
-
   const [toast, setToast] = useState<{
     msg: string;
-    undo?: { title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] };
+    undo?: { id:string; expected:string; expectedTitle:string; title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] };
+    restoreDoc?: WritingDoc;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -141,6 +156,8 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     [docs, activeId],
   );
 
+  const currentDocId=useRef(activeDoc.id)
+  currentDocId.current=activeDoc.id
   const activeStructure = useMemo(
     () => ensureDocStructure(activeDoc),
     [activeDoc],
@@ -151,21 +168,15 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   const showToast = useCallback(
     (
       msg: string,
-      undo?: { title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] },
+      undo?: { id:string; expected:string; expectedTitle:string; title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] },
+      restoreDoc?: WritingDoc,
     ) => {
-      setToast({ msg, undo });
+      setToast({ msg, undo, restoreDoc });
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => setToast(null), undo ? 7000 : 2800);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), undo || restoreDoc ? 7000 : 2800);
     },
     [],
   );
-
-  const docsRef = useRef<WritingDoc[]>(docs);
-  docsRef.current = docs;
-  const settingsRef = useRef<EditorSettings>(settings);
-  settingsRef.current = settings;
-  const activeIdRef = useRef<string>(activeId);
-  activeIdRef.current = activeId;
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -173,72 +184,10 @@ export const WriterPage: React.FC<WriterPageProps> = ({
       '--editor-font',
       getFontOption(settings.fontFamily).cssFamily,
     );
-    saveSettings(settings);
-  }, [settings]);
-
-  // SMART IDLE AUTOSAVE: waits 2.5 seconds after user stops typing before writing to localStorage!
-  // (Still flushes INSTANTLY on tab switch, refresh, or closing window so zero work is ever lost!)
-  const isFirstMountRef = useRef(true);
-  useEffect(() => {
-    if (isFirstMountRef.current) {
-      isFirstMountRef.current = false;
-      return;
-    }
-    setSavedAt('dirty');
-    const t = window.setTimeout(() => {
-      setSavedAt('saving');
-      const ok = saveDocs(docsRef.current);
-      window.setTimeout(() => setSavedAt(ok ? 'saved' : 'dirty'), 160);
-      if (!ok) showToast('حافظه مرورگر پر شده — لطفاً بکاپ JSON بگیرید.');
-    }, 2500);
-    return () => window.clearTimeout(t);
-  }, [docs, showToast]);
-
-  useEffect(() => {
-    saveActiveDocId(activeId);
-  }, [activeId]);
-
-  useEffect(() => {
-    const flushNow = () => {
-      saveDocs(docsRef.current);
-      saveSettings(settingsRef.current);
-      saveActiveDocId(activeIdRef.current);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flushNow();
-    };
-    window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('pagehide', flushNow);
-      window.removeEventListener('beforeunload', flushNow);
-      document.removeEventListener('visibilitychange', onVisibility);
-      flushNow();
-    };
-  }, []);
-
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === DOCS_KEY && e.newValue) {
-        try {
-          const remoteDocs = JSON.parse(e.newValue) as WritingDoc[];
-          if (Array.isArray(remoteDocs) && remoteDocs.length > 0) setDocs(remoteDocs);
-        } catch {
-          // ignore
-        }
-      } else if (e.key === SETTINGS_KEY && e.newValue) {
-        try {
-          const remoteSettings = JSON.parse(e.newValue) as Partial<EditorSettings>;
-          setSettings((prev) => ({ ...prev, ...remoteSettings }));
-        } catch {
-          // ignore
-        }
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    try{saveSettings(settings);saveActiveDocId(activeDoc.id);setSettingsError(false)}
+    catch{setSettingsError(true)}
+    if(activeDoc.id!==activeId)setActiveId(activeDoc.id)
+  }, [settings,activeDoc.id,activeId]);
 
   useEffect(() => {
     const ids = extractImageIdsFromMarkdown(activeDoc.content || '');
@@ -247,9 +196,10 @@ export const WriterPage: React.FC<WriterPageProps> = ({
         ids.push(n.src.slice('hiss-img:'.length));
       }
     });
-    if (ids.length === 0) return;
+    const missing=ids.filter(id=>!imagesMap[id]);
+    if (missing.length === 0) return;
     let alive = true;
-    getImagesMap(ids).then((map) => {
+    getImagesMap(missing).then((map) => {
       if (alive) setImagesMap((prev) => ({ ...prev, ...map }));
     });
     return () => {
@@ -344,8 +294,8 @@ export const WriterPage: React.FC<WriterPageProps> = ({
 
   const cycleFocusScope = useCallback(() => {
     setSettings((prev) => {
-      const next: FocusScope = prev.focusScope === 'off' ? 'paragraph' : 'off';
-      showToast(next === 'off' ? 'حالت سکون: خاموش' : 'حالت سکون: پاراگراف فعال');
+      const next: FocusScope = prev.focusScope === 'off' ? 'paragraph' : prev.focusScope==='paragraph'?'sentence':'off';
+      showToast(next === 'off' ? 'حالت سکون خاموش' : next==='sentence'?'تمرکز روی جمله':'تمرکز روی پاراگراف');
       return { ...prev, focusScope: next };
     });
   }, [showToast]);
@@ -372,7 +322,9 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   const handlePasteImage = useCallback(
     async (file: File) => {
       try {
+        const target=currentDocId.current;
         const saved = await saveImageFile(file);
+        if(target!==currentDocId.current)return;
         setImagesMap((prev) => ({ ...prev, [saved.id]: saved }));
         editorHandleRef.current?.insertNodeAfterActive({
           id: makeNodeId('img'),
@@ -448,7 +400,9 @@ export const WriterPage: React.FC<WriterPageProps> = ({
         ),
       );
       setPreviewMode(false);
+      const target=currentDocId.current;
       window.setTimeout(() => {
+        if(target!==currentDocId.current)return;
         editorHandleRef.current?.insertFootnoteRefAtSavedCaret(fnId);
       }, 25);
       showToast('پاورقی دقیقاً کنار کلمه انتخاب‌شده اضافه شد.');
@@ -477,7 +431,9 @@ export const WriterPage: React.FC<WriterPageProps> = ({
         ),
       );
       setPreviewMode(false);
+      const target=currentDocId.current;
       window.setTimeout(() => {
+        if(target!==currentDocId.current)return;
         editorHandleRef.current?.insertReferenceCiteAtSavedCaret(refId);
       }, 25);
       showToast(`منبع [${toPersianDigits(nextRefs.length)}] اضافه و در متن ارجاع داده شد.`);
@@ -488,7 +444,9 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   const handleCiteExistingRef = useCallback(
     (refId: string) => {
       setPreviewMode(false);
+      const target=currentDocId.current;
       window.setTimeout(() => {
+        if(target!==currentDocId.current)return;
         editorHandleRef.current?.insertReferenceCiteAtSavedCaret(refId);
       }, 20);
       showToast('ارجاع درون‌متنی اضافه شد.');
@@ -504,7 +462,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     const prevRefs = activeStructure.references;
     const opts = { digitStyle: settings.digitStyle };
 
-    let hs = 0, tn = 0, ar = 0, qt = 0, el = 0, pt = 0, sp = 0, dg = 0;
+    let hs = 0, tn = 0, ar = 0, qt = 0, el = 0, pt = 0, sp = 0, lw = 0, dg = 0;
     const repeated = new Set<string>();
     const run = (str: string) => {
       const res = polishPersianText(str, opts);
@@ -515,6 +473,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
       el += res.ellipsis;
       pt += res.punctuation;
       sp += res.spaces;
+      lw += res.lineWraps;
       dg += res.digits;
       res.repeatedWords.forEach((w) => repeated.add(w));
       return res.text;
@@ -542,8 +501,8 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     const nextFootnotes = prevFootnotes.map((f) => ({ ...f, text: run(f.text) }));
     const nextRefs = prevRefs.map((r) => ({ ...r, text: run(r.text) }));
 
-    const total = hs + tn + ar + qt + el + pt + sp + dg;
-    if (total === 0) {
+    const total = hs + tn + ar + qt + el + pt + sp + lw + dg;
+    if (total === 0 && nextTitle===prevTitle && JSON.stringify(nextNodes)===JSON.stringify(prevNodes) && JSON.stringify(nextFootnotes)===JSON.stringify(prevFootnotes) && JSON.stringify(nextRefs)===JSON.stringify(prevRefs)) {
       showToast(
         repeated.size > 0
           ? `متن تمیز است. کلمات تکراری: ${Array.from(repeated).slice(0, 3).join('، ')}`
@@ -553,6 +512,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     }
 
     const md = docStructureToMarkdown(nextNodes, nextFootnotes, nextRefs);
+    library.checkpoints.current.push(activeDoc);
     setDocs((prev) =>
       prev.map((d) =>
         d.id === activeDoc.id
@@ -577,30 +537,105 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     if (el) parts.push(`${toPersianDigits(el)} سه‌نقطه`);
     if (pt) parts.push(`${toPersianDigits(pt)} نگارش`);
     if (sp) parts.push(`${toPersianDigits(sp)} فاصله اضافه`);
+    if (lw) parts.push(`${toPersianDigits(lw)} شکست سطر`);
     if (dg) parts.push(`${toPersianDigits(dg)} عدد`);
     if (repeated.size > 0) parts.push(`تکراری: ${Array.from(repeated).slice(0, 2).join('، ')}`);
+    if (!parts.length) parts.push('مرتب‌سازی متن');
 
     showToast(`اصلاح شد: ${parts.join(' · ')}`, {
-      title: prevTitle,
+      id: activeDoc.id, expected:md,expectedTitle:nextTitle, title: prevTitle,
       nodes: prevNodes,
       footnotes: prevFootnotes,
       references: prevRefs,
     });
-  }, [activeDoc.id, activeDoc.title, activeStructure, settings.digitStyle, showToast]);
+  }, [activeDoc, activeStructure, settings.digitStyle, showToast, library.checkpoints]);
 
+  const focusNewDoc=useRef('')
+  useEffect(()=>{
+    if(activeDoc.id===focusNewDoc.current){
+      focusNewDoc.current=''
+      editorHandleRef.current?.focusFirstBlock()
+    }
+  },[activeDoc.id])
   const handleCreateDoc = useCallback(() => {
     const fresh = createBlankDoc('');
     fresh.docMode = docMode;
     setDocs((prev) => [fresh, ...prev]);
     setActiveId(fresh.id);
     setPreviewMode(false);
-    window.setTimeout(() => editorHandleRef.current?.focusFirstBlock(), 60);
+    focusNewDoc.current=fresh.id;
   }, [docMode]);
 
-  const handlePrintPdf = useCallback(() => {
-    if (!previewMode) setPreviewMode(true);
-    window.setTimeout(() => window.print(), 180);
-  }, [previewMode]);
+  const handlePrintPdf=useCallback(async()=>{
+    const id=activeDoc.id
+    setPreviewMode(true)
+    setShareOpen(false)
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+    try{
+      const media=await getImagesMap(extractImageIdsFromMarkdown(activeDoc.content))
+      if(extractImageIdsFromMarkdown(activeDoc.content).some(key=>!media[key]))throw Error()
+      setImagesMap(prev=>({...prev,...media}))
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+      await document.fonts.ready
+      await Promise.all(Array.from(document.images,img=>img.decode()))
+      if(document.getElementById('workspace')?.dataset.doc===id)window.print()
+    }catch{showToast('تصویر آماده نیست. پیش از چاپ بررسی کنید.')}
+  },[activeDoc,showToast])
+
+  const handleStructuralDelete = useCallback(
+    (
+      label: string,
+      nextNodes: DocNode[],
+      nextFootnotes: FootnoteEntry[],
+      nextRefs: ReferenceEntry[],
+    ) => {
+      const prevTitle = activeDoc.title;
+      const prevNodes = activeStructure.nodes;
+      const prevFootnotes = activeStructure.footnotes;
+      const prevRefs = activeStructure.references;
+      const nextMd = docStructureToMarkdown(nextNodes, nextFootnotes, nextRefs);
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === activeDoc.id
+            ? {
+                ...d,
+                nodes: nextNodes,
+                footnotes: nextFootnotes,
+                references: nextRefs,
+                content: nextMd,
+                updatedAt: new Date().toISOString(),
+              }
+            : d,
+        ),
+      );
+      showToast(label, {
+        id: activeDoc.id,
+        expected: nextMd,
+        expectedTitle: prevTitle,
+        title: prevTitle,
+        nodes: prevNodes,
+        footnotes: prevFootnotes,
+        references: prevRefs,
+      });
+    },
+    [activeDoc.id, activeDoc.title, activeStructure, setDocs, showToast],
+  );
+
+  const handleApplySelectionFont = useCallback(
+    (fontId: FontFamilyId | null) => {
+      const applied = editorHandleRef.current?.execFont(fontId) ?? false;
+      setFontPickerOpen(false);
+      if (!applied) {
+        showToast('ابتدا بخشی از متن را انتخاب کنید.');
+        return;
+      }
+      setSelectionFont(fontId);
+      showToast(
+        fontId ? `فونت بخش انتخاب‌شده به «${getFontOption(fontId).labelFa}» تغییر کرد.` : 'فونت بخش انتخاب‌شده به پیش‌فرض برگشت.',
+      );
+    },
+    [showToast],
+  );
 
   const toggleFullscreen = async () => {
     try {
@@ -613,6 +648,11 @@ export const WriterPage: React.FC<WriterPageProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && fontPickerOpen) {
+        setFontPickerOpen(false);
+        return;
+      }
+      if(e.isComposing || document.querySelector('[role="dialog"]') || library.busy)return
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -637,15 +677,18 @@ export const WriterPage: React.FC<WriterPageProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cycleFocusScope, handlePolish, showToast]);
+  }, [cycleFocusScope, handlePolish, showToast,library.busy]);
 
   const wordCount = useMemo(() => countWords(activeDoc.content || ''), [activeDoc.content]);
   const charCount = (activeDoc.content || '').length;
   const readingMins = estimateReadingMinutes(wordCount);
-  const quickIssues = useMemo(
-    () => detectQuickIssues(`${activeDoc.title || ''}\n${activeDoc.content || ''}`),
-    [activeDoc.title, activeDoc.content],
-  );
+  const [quickIssues,setQuickIssues]=useState(0)
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>{
+      setQuickIssues(detectQuickIssues(activeDoc.title+'\n'+activeDoc.content))
+    },650)
+    return ()=>window.clearTimeout(timer)
+  },[activeDoc.title,activeDoc.content])
   const goalPct = Math.min(100, Math.round((wordCount / Math.max(1, activeDoc.wordGoal || 500)) * 100));
   const nextFnNumber = useMemo(
     () => getOrderedFootnotes(activeStructure.nodes, activeStructure.footnotes).ordered.length + 1,
@@ -653,8 +696,8 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   );
 
   const renderedHtml = useMemo(
-    () => renderMarkdownToHtml(activeDoc.content || '', imagesMap),
-    [activeDoc.content, imagesMap],
+    () => previewMode ? renderMarkdownToHtml(activeDoc.content || '', imagesMap) : '',
+    [activeDoc.content, imagesMap,previewMode],
   );
 
   const toggleSprint = () => {
@@ -673,7 +716,17 @@ export const WriterPage: React.FC<WriterPageProps> = ({
   const currentFontLabel = getFontOption(settings.fontFamily).labelFa;
 
   return (
-    <div className="paper-grain relative min-h-screen flex flex-col">
+    <div id="workspace" data-doc={activeDoc.id} inert={library.busy} className="paper-grain relative min-h-screen flex flex-col">
+      {library.busy && <div className="fixed inset-0 z-[100] bg-black/20 grid place-items-center"><span className="p-4 rounded-xl bg-[var(--bg)]">لطفاً صبر کنید…</span></div>}
+      {(library.error||library.notice||settingsError)&&<div role="alert" className="no-print sticky top-0 z-[99] p-3 bg-[var(--ink)] text-[var(--bg)] text-sm flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span>{library.error || library.notice || 'ذخیره تنظیمات یا شناسه سند فعال انجام نشد.'}</span>
+        {library.error && <><button className="underline cursor-pointer" onClick={()=>void library.flush(true)}>تلاش مجدد</button>
+        <button className="underline cursor-pointer" onClick={()=>void library.backup()}>نسخه اضطراری</button></>}
+        {library.notice && savedAt === 'conflict' && (
+          <button className="underline cursor-pointer" onClick={()=>setDrawerOpen(true)}>بررسی نسخه‌ها</button>
+        )}
+        {library.notice && <button className="underline cursor-pointer" onClick={()=>library.setNotice('')}>بستن</button>}
+      </div>}
       {/* Hairline Writing-Goal Progress Bar */}
       <div className="no-print fixed top-0 inset-x-0 h-[2px] z-40 bg-transparent pointer-events-none">
         <div
@@ -717,7 +770,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
             <button
               onClick={() => {
                 updateActiveMeta({ docMode: 'article' });
-                showToast('حالت مقاله فعال شد — بخش منابع و ارجاع درگ‌انددراپ باز است.');
+                showToast('حالت مقاله فعال شد — بخش منابع و ارجاع Drag & Drop باز است.');
               }}
               className={`rounded-full px-2.5 py-1 font-medium transition-all cursor-pointer ${
                 docMode === 'article'
@@ -731,7 +784,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
 
           <button
             onClick={handleCreateDoc}
-            title="نوشته جدید"
+            title="نوشته جدید" aria-label="نوشته جدید"
             className="hidden lg:inline-flex p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -766,7 +819,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
 
           <button
             onClick={() => setShareOpen(true)}
-            title="خروجی Word، PDF و لینک انتشار"
+            title="خروجی Word و PDF"
             className="p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
             <Share2 className="w-[16px] h-[16px]" />
@@ -831,18 +884,32 @@ export const WriterPage: React.FC<WriterPageProps> = ({
             className="no-print fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] flex items-center gap-3 rounded-2xl sm:rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--ink)] shadow-lg"
           >
             <span className="truncate">{toast.msg}</span>
-            {toast.undo && (
+            {toast.undo && toast.undo.id===activeDoc.id && toast.undo.expected===activeDoc.content && toast.undo.expectedTitle===activeDoc.title && (
               <button
                 onClick={() => {
                   const u = toast.undo!;
                   const md = docStructureToMarkdown(u.nodes, u.footnotes, u.references);
                   setDocs((prev) =>
                     prev.map((d) =>
-                      d.id === activeDoc.id
+                      d.id === u.id && d.content===u.expected && d.title===u.expectedTitle
                         ? { ...d, title: u.title, nodes: u.nodes, footnotes: u.footnotes, references: u.references, content: md }
                         : d,
                     ),
                   );
+                  setToast(null);
+                }}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-0.5 font-bold cursor-pointer hover:opacity-80"
+              >
+                <Undo2 className="w-3 h-3" />
+                برگرداندن
+              </button>
+            )}
+            {toast.restoreDoc && (
+              <button
+                onClick={() => {
+                  const savedDoc = toast.restoreDoc!;
+                  setDocs((prev) => (prev.some((d) => d.id === savedDoc.id) ? prev : [savedDoc, ...prev]));
+                  setActiveId(savedDoc.id);
                   setToast(null);
                 }}
                 className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-0.5 font-bold cursor-pointer hover:opacity-80"
@@ -897,7 +964,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
                   opacity: settings.focusScope !== 'off' ? 0.2 : 1,
                   transition: 'opacity 0.28s ease',
                 }}
-                placeholder="عنوان..."
+                aria-label="عنوان نوشته" placeholder="عنوان..."
                 className="font-editor w-full bg-transparent outline-none text-right text-2xl sm:text-[32px] font-bold leading-snug text-[var(--ink)] placeholder:text-[var(--ink-faint)] mb-6"
               />
 
@@ -913,6 +980,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
                 typewriterMode={settings.typewriterMode}
                 fontScale={settings.fontScale}
                 onChange={updateStructure}
+                onStructuralDelete={handleStructuralDelete}
                 onRequestAddReference={openReferenceModal}
                 onPasteImage={handlePasteImage}
                 onPasteLatexTable={handlePasteLatexTable}
@@ -982,10 +1050,48 @@ export const WriterPage: React.FC<WriterPageProps> = ({
 
             <span className="w-px h-3.5 sm:h-4 bg-[var(--border)] mx-0.5 sm:mx-1 shrink-0" />
 
-            {/* Formatting Group: Bold, Italic, Lists, Indent */}
+            {/* Formatting Group: Bold, Italic, Selection Font, Lists, Indent */}
             {[
               { cmd: 'bold' as const, icon: Bold, title: 'ضخیم (Ctrl+B)' },
               { cmd: 'italic' as const, icon: Italic, title: 'مورب (Ctrl+I)' },
+            ].map((b) => (
+              <button
+                key={b.cmd}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  editorHandleRef.current?.captureSelection();
+                }}
+                onClick={() => editorHandleRef.current?.execFormat(b.cmd)}
+                title={b.title}
+                aria-label={b.title}
+                className="p-1.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
+              >
+                <b.icon className="w-[14px] h-[14px] sm:w-3.5 sm:h-3.5" />
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                editorHandleRef.current?.captureSelection();
+                setSelectionFont(editorHandleRef.current?.getSelectionFont() ?? null);
+              }}
+              onClick={() => setFontPickerOpen((v) => !v)}
+              title="تغییر فونت متن انتخاب‌شده"
+              aria-label="تغییر فونت متن انتخاب‌شده"
+              aria-expanded={fontPickerOpen}
+              className={`p-1.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                fontPickerOpen || selectionFont
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+              }`}
+            >
+              <Type className="w-[14px] h-[14px] sm:w-3.5 sm:h-3.5" />
+            </button>
+
+            {[
               { cmd: 'ul' as const, icon: List, title: 'لیست نقطه‌ای (تا ۳ لایه با Tab)' },
               { cmd: 'ol' as const, icon: ListOrdered, title: 'لیست شمارشی (تا ۳ لایه با Tab)' },
               { cmd: 'indent' as const, icon: IndentIncrease, title: 'تورفتگی (Tab)' },
@@ -1000,6 +1106,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
                 }}
                 onClick={() => editorHandleRef.current?.execFormat(b.cmd)}
                 title={b.title}
+                aria-label={b.title}
                 className="p-1.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
               >
                 <b.icon className="w-[14px] h-[14px] sm:w-3.5 sm:h-3.5" />
@@ -1021,7 +1128,7 @@ export const WriterPage: React.FC<WriterPageProps> = ({
             >
               <Focus className="w-[15px] h-[15px] sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">
-                {settings.focusScope !== 'off' ? 'سکون: روشن' : 'سکون'}
+                {settings.focusScope==='sentence'?'سکون جمله':settings.focusScope==='paragraph'?'سکون بند':'سکون'}
               </span>
             </button>
             <button
@@ -1050,6 +1157,68 @@ export const WriterPage: React.FC<WriterPageProps> = ({
           </div>
         </div>
       )}
+
+      {/* Compact Upward Selection-Font Picker Popover */}
+      <AnimatePresence>
+        {!previewMode && fontPickerOpen && (
+          <>
+            <div
+              onClick={() => setFontPickerOpen(false)}
+              className="no-print fixed inset-0 z-30"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              role="menu"
+              aria-label="انتخاب فونت متن انتخاب‌شده"
+              className="no-print fixed bottom-[92px] left-1/2 -translate-x-1/2 z-40 w-[290px] max-w-[92vw] max-h-[55vh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between mb-2 px-1">
+                <span className="text-[11px] font-bold text-[var(--ink)]">
+                  فونت بخش انتخاب‌شده
+                </span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleApplySelectionFont(null)}
+                  className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  فونت پیش‌فرض
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PERSIAN_FONTS.map((f) => {
+                  const isActive = selectionFont === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="menuitem"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleApplySelectionFont(f.id)}
+                      className={`rounded-xl px-2.5 py-2 text-right border transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 text-[var(--ink)]'
+                          : 'bg-[var(--bg)] border-[var(--border)] text-[var(--ink)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <div
+                        className="text-xs font-semibold leading-tight truncate"
+                        style={{ fontFamily: f.cssFamily }}
+                      >
+                        {f.labelFa}
+                      </div>
+                      <div className="text-[9.5px] text-[var(--ink-muted)] mt-0.5">{f.subtitleFa}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Whisper Bottom Status Bar */}
       <footer
@@ -1107,11 +1276,15 @@ export const WriterPage: React.FC<WriterPageProps> = ({
               : 'تایمر'}
           </button>
           <span className="opacity-50">·</span>
-          <span className="opacity-80">
+          <span role="status" className={savedAt === 'error' ? 'text-[#b84032] font-bold' : savedAt === 'conflict' ? 'text-[#B97B12] font-bold' : 'opacity-80'}>
             {savedAt === 'dirty'
               ? 'در انتظار مکث…'
               : savedAt === 'saving'
               ? 'در حال ذخیره…'
+              : savedAt === 'error'
+              ? 'خطا در ذخیره!'
+              : savedAt === 'conflict'
+              ? 'تعارض هم‌زمان'
               : 'ذخیره شد ✓'}
           </span>
         </div>
@@ -1147,35 +1320,19 @@ export const WriterPage: React.FC<WriterPageProps> = ({
           showToast('کپی ساخته شد.');
         }}
         onDelete={(id) => {
+          const removed = docs.find((d) => d.id === id);
           setDocs((prev) => {
             const next = prev.filter((d) => d.id !== id);
             if (id === activeId && next.length > 0) setActiveId(next[0].id);
             return next;
           });
+          if (removed) {
+            showToast(`«${removed.title.trim() || 'بدون عنوان'}» حذف شد.`, undefined, removed);
+          }
         }}
-        onExportBackup={() => {
-          downloadTextFile(
-            `hissclub-backup-${new Date().toISOString().slice(0, 10)}.json`,
-            JSON.stringify(docs, null, 2),
-            'application/json;charset=utf-8',
-          );
-          showToast('فایل بکاپ دانلود شد.');
-        }}
-        onImportBackup={(file) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            try {
-              const parsed = JSON.parse(String(reader.result)) as WritingDoc[];
-              if (!Array.isArray(parsed) || parsed.length === 0) throw new Error();
-              setDocs(parsed);
-              setActiveId(parsed[0].id);
-              showToast(`${toPersianDigits(parsed.length)} نوشته بازیابی شد.`);
-            } catch {
-              showToast('فایل بکاپ معتبر نیست.');
-            }
-          };
-          reader.readAsText(file);
-        }}
+        onHistory={library.history}
+        onExportBackup={library.backup}
+        onImportBackup={library.restore}
       />
 
       <ImageInsertModal
@@ -1205,14 +1362,12 @@ export const WriterPage: React.FC<WriterPageProps> = ({
         onInsert={handleInsertTable}
       />
 
-      <ShareExportModal
+      <ShareExportModal key={activeDoc.id}
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         doc={activeDoc}
-        theme={settings.theme}
         fontFamily={settings.fontFamily}
         onPrintPdf={handlePrintPdf}
-        onPublished={(slug) => updateActiveMeta({ publishedSlug: slug })}
         onNotify={(msg) => showToast(msg)}
       />
 
@@ -1230,37 +1385,15 @@ export const WriterPage: React.FC<WriterPageProps> = ({
         onClose={() => setAccountOpen(false)}
         profile={profile}
         noteCount={docs.length}
-        totalWords={docs.reduce((sum, d) => sum + countWords(d.content || ''), 0)}
+        totalWords={accountOpen ? docs.reduce((sum, d) => sum + countWords(d.content || ''), 0):0}
         onRename={(newName) => {
           onRenameProfile(newName);
           showToast(`نام حساب محلی به «${newName}» تغییر کرد.`);
         }}
-        onExportBackup={() => {
-          downloadTextFile(
-            `hissclub-backup-${new Date().toISOString().slice(0, 10)}.json`,
-            JSON.stringify(docs, null, 2),
-            'application/json;charset=utf-8',
-          );
-          showToast('فایل بکاپ کامل دانلود شد.');
-        }}
-        onDeleteAllNotes={() => {
-          const fresh = createBlankDoc('');
-          setDocs([fresh]);
-          setActiveId(fresh.id);
-          saveDocs([fresh]);
-          showToast('همه نوشته‌ها حذف شدند.');
-        }}
-        onResetAccount={() => {
-          clearProfileAndAllData();
-          onResetAccount();
-        }}
-        onOpenLanding={() => {
-          // Force immediate sync save before exiting to landing page so zero keystrokes are lost!
-          saveDocs(docsRef.current);
-          saveSettings(settingsRef.current);
-          saveActiveDocId(activeIdRef.current);
-          navigate('/welcome');
-        }}
+        onExportBackup={library.backup}
+        onDeleteAllNotes={()=>void library.clear(false)}
+        onResetAccount={()=>void library.clear(true)}
+        onOpenLanding={async()=>{if(await library.flush())navigate('/welcome')}}
       />
     </div>
   );

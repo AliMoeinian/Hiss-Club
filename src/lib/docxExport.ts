@@ -13,7 +13,7 @@ import {
   WidthType,
 } from 'docx';
 import type { FontFamilyId, WritingDoc } from '../types';
-import { getFontOption } from './fonts';
+import { getFontOption, isFontFamilyId } from './fonts';
 import {
   dataUrlToUint8Array,
   extractImageIdsFromMarkdown,
@@ -35,13 +35,20 @@ function buildTextRuns(
   fnMap: Map<string, FootnoteItem>,
   baseOpts: { bold?: boolean; italics?: boolean; color?: string } = {},
 ): TextRun[] {
-  // Split on bold **...**, italic *...*, inline code `...`, and footnote [^key]
-  const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\^[^\]]+\])/g;
+  // Split on inline font spans {{font:id}}...{{/font}}, bold **...**, italic *...*, inline code `...`, and footnote [^key]
+  const tokenRe = /(\{\{font:[\w-]+\}\}[\s\S]*?\{\{\/font\}\}|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\^[^\]]+\])/g;
   const parts = raw.split(tokenRe);
   const runs: TextRun[] = [];
 
   for (const part of parts) {
     if (!part) continue;
+
+    const fontMatch = part.match(/^\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}$/);
+    if (fontMatch && isFontFamilyId(fontMatch[1])) {
+      const spanFont = getFontOption(fontMatch[1]).docxName;
+      runs.push(...buildTextRuns(fontMatch[2], spanFont, sizeHalfPt, fnMap, baseOpts));
+      continue;
+    }
 
     const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
     if (fnMatch) {
@@ -61,30 +68,12 @@ function buildTextRuns(
     }
 
     if (part.startsWith('**') && part.endsWith('**')) {
-      runs.push(
-        new TextRun({
-          text: part.slice(2, -2),
-          bold: true,
-          font: { ascii: fontName, hAnsi: fontName, cs: fontName },
-          size: sizeHalfPt,
-          color: baseOpts.color || '1E1A16',
-          rightToLeft: true,
-        }),
-      );
+      runs.push(...buildTextRuns(part.slice(2, -2), fontName, sizeHalfPt, fnMap, { ...baseOpts, bold: true }));
       continue;
     }
 
     if (part.startsWith('*') && part.endsWith('*')) {
-      runs.push(
-        new TextRun({
-          text: part.slice(1, -1),
-          italics: true,
-          font: { ascii: fontName, hAnsi: fontName, cs: fontName },
-          size: sizeHalfPt,
-          color: baseOpts.color || '4A453E',
-          rightToLeft: true,
-        }),
-      );
+      runs.push(...buildTextRuns(part.slice(1, -1), fontName, sizeHalfPt, fnMap, { ...baseOpts, italics: true, color: baseOpts.color || '4A453E' }));
       continue;
     }
 
@@ -257,9 +246,10 @@ export async function exportDocToDocx(doc: WritingDoc, fontId: FontFamilyId): Pr
       if (b.src.startsWith('hiss-img:')) {
         const id = b.src.slice('hiss-img:'.length);
         const stored = imagesMap[id];
+        if(!stored)throw Error('تصویر سند در دسترس نیست.')
         if (stored) {
           const maxW = 500;
-          const ratio = stored.width > maxW ? maxW / stored.width : 1;
+          const ratio = Math.min(1,maxW/stored.width,680/stored.height);
           const targetW = Math.round(stored.width * ratio);
           const targetH = Math.round(stored.height * ratio);
           const imgType = stored.mime.includes('png') ? 'png' : 'jpg';

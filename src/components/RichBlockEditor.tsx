@@ -15,6 +15,7 @@ import type {
   DocMode,
   DocNode,
   FocusScope,
+  FontFamilyId,
   FontScale,
   FootnoteEntry,
   ParsedTable,
@@ -24,6 +25,7 @@ import type {
   TableMathOp,
   TableStyle,
 } from '../types';
+import { getFontOption, isFontFamilyId } from '../lib/fonts';
 import { scanTableFigureMentions } from '../lib/autoRefCheck';
 import { computeColumnMath, MATH_OP_LABELS } from '../lib/tableMath';
 import { getOrderedFootnotes, getReferenceNumMap, makeNodeId } from '../lib/docModel';
@@ -37,6 +39,8 @@ export interface RichBlockEditorHandle {
   focusFirstBlock: () => void;
   centerActiveCaretNow: () => void;
   execFormat: (cmd: 'bold' | 'italic' | 'ul' | 'ol' | 'indent' | 'outdent') => void;
+  execFont: (fontId: FontFamilyId | null) => boolean;
+  getSelectionFont: () => FontFamilyId | null;
 }
 
 interface RichBlockEditorProps {
@@ -49,6 +53,12 @@ interface RichBlockEditorProps {
   typewriterMode: boolean;
   fontScale: FontScale;
   onChange: (nodes: DocNode[], footnotes: FootnoteEntry[], references: ReferenceEntry[]) => void;
+  onStructuralDelete?: (
+    label: string,
+    nextNodes: DocNode[],
+    nextFootnotes: FootnoteEntry[],
+    nextRefs: ReferenceEntry[],
+  ) => void;
   onRequestAddReference: () => void;
   onPasteImage: (file: File) => void;
   onPasteLatexTable: (raw: string) => void;
@@ -80,6 +90,9 @@ function serializeEditable(el: HTMLElement, listDepth = 0): string {
         out += `[^${fnId}]`;
       } else if (refId) {
         out += `[@${refId}]`;
+      } else if (elem.dataset?.fontId && isFontFamilyId(elem.dataset.fontId)) {
+        const inner = serializeEditable(elem, listDepth);
+        out += inner ? `{{font:${elem.dataset.fontId}}}${inner}{{/font}}` : '';
       } else if (tag === 'BR') {
         out += '\n';
       } else if (tag === 'STRONG' || tag === 'B') {
@@ -178,9 +191,18 @@ function appendInlineMarkdown(
   onClickFootnote: (fnId: string) => void,
   onClickRef: (refId: string) => void,
 ) {
-  const parts = raw.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[\^[^\]]+\]|\[@[^\]]+\])/g);
+  const parts = raw.split(/(\{\{font:[\w-]+\}\}[\s\S]*?\{\{\/font\}\}|\*\*[^*]+\*\*|\*[^*]+\*|\[\^[^\]]+\]|\[@[^\]]+\])/g);
   for (const part of parts) {
     if (!part) continue;
+    const fontMatch = part.match(/^\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}$/);
+    if (fontMatch && isFontFamilyId(fontMatch[1])) {
+      const span = document.createElement('span');
+      span.dataset.fontId = fontMatch[1];
+      span.style.fontFamily = getFontOption(fontMatch[1]).cssFamily;
+      appendInlineMarkdown(span, fontMatch[2], fnNumById, refNumById, onClickFootnote, onClickRef);
+      parent.appendChild(span);
+      continue;
+    }
     const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
     if (fnMatch) {
       const fnId = fnMatch[1].trim();
@@ -195,17 +217,30 @@ function appendInlineMarkdown(
     }
     if (part.startsWith('**') && part.endsWith('**')) {
       const s = document.createElement('strong');
-      s.textContent = part.slice(2, -2);
+      appendInlineMarkdown(s, part.slice(2, -2), fnNumById, refNumById, onClickFootnote, onClickRef);
       parent.appendChild(s);
       continue;
     }
     if (part.startsWith('*') && part.endsWith('*')) {
       const em = document.createElement('em');
-      em.textContent = part.slice(1, -1);
+      appendInlineMarkdown(em, part.slice(1, -1), fnNumById, refNumById, onClickFootnote, onClickRef);
       parent.appendChild(em);
       continue;
     }
-    parent.appendChild(document.createTextNode(part));
+    // Bound the browser's RTL line layout cost on extremely long pasted paragraphs.
+    // These spans serialize as plain text, without adding hard line breaks.
+    if (part.length > 12000) {
+      let offset=0
+      while(offset<part.length){
+        const next=part.length-offset>3000 ? part.indexOf(' ',offset+2400) : -1
+        const end=next<0 ? part.length : next+1
+        const chunk=document.createElement('span')
+        chunk.style.display='block'
+        chunk.textContent=part.slice(offset,end)
+        parent.appendChild(chunk)
+        offset=end
+      }
+    } else parent.appendChild(document.createTextNode(part));
   }
 }
 
@@ -327,8 +362,9 @@ const TextBlock: React.FC<TextBlockProps> = ({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    if (lastTextSig.current===node.text && el.hasChildNodes())return
     const current = serializeEditable(el);
-    if (el.innerHTML === '' || (lastTextSig.current !== node.text && current !== node.text)) {
+    if (!el.hasChildNodes() || current !== node.text) {
       renderEditableDom(el, node.text, fnNumById, refNumById, onClickFootnote, onClickRef);
       lastTextSig.current = node.text;
       lastBadgeSig.current = badgeSig;
@@ -388,6 +424,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     // Allow Tab / Shift+Tab to nest/unnest list items up to 3 levels!
     const sel = window.getSelection();
     const inList =
@@ -483,7 +520,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
   return (
     <div
       ref={ref}
-      contentEditable
+      contentEditable role="textbox" aria-multiline="true" aria-label="متن نوشته"
       suppressContentEditableWarning
       spellCheck={false}
       dir="rtl"
@@ -729,6 +766,8 @@ const EditableTableBlock: React.FC<{
         <button
           type="button"
           onClick={onDelete}
+          title="حذف جدول"
+          aria-label="حذف جدول"
           className="inline-flex items-center gap-1 rounded-lg hover:bg-[#b84032]/10 text-[#b84032] px-2 py-1 cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
@@ -1018,6 +1057,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       typewriterMode,
       fontScale,
       onChange,
+      onStructuralDelete,
       onRequestAddReference,
       onPasteImage,
       onPasteLatexTable,
@@ -1058,6 +1098,45 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       [nodes, footnotes],
     );
     const refNumById = useMemo(() => getReferenceNumMap(references), [references]);
+
+    // Highlight the active sentence without rewriting the editable DOM or moving the caret.
+    useEffect(()=>{
+      if(focusScope!=='sentence'||!globalThis.CSS?.highlights||typeof Highlight==='undefined')return
+      const update=()=>{
+        CSS.highlights.delete('hiss-sentence')
+        const selection=window.getSelection()
+        const block=editableRefs.current.get(activeNodeId)
+        if(!selection?.focusNode||!block?.contains(selection.focusNode))return
+        const prefix=document.createRange()
+        prefix.selectNodeContents(block)
+        prefix.setEnd(selection.focusNode,selection.focusOffset)
+        const offset=prefix.toString().length
+        const text=block.textContent??''
+        let start=0,end=text.length
+        for(const match of text.matchAll(/[.!?؟؛\n]+(?:\s|$)/g)){
+          const boundary=match.index!+match[0].length
+          if(boundary>=offset){end=boundary;break}
+          start=boundary
+        }
+        const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT)
+        const ranges:Range[]=[]
+        let pos=0
+        for(let node=walker.nextNode();node&&pos<end;node=walker.nextNode()){
+          const next=pos+(node.textContent?.length??0)
+          if(next>start){
+            const range=document.createRange()
+            range.setStart(node,Math.max(0,start-pos))
+            range.setEnd(node,Math.min(next,end)-pos)
+            ranges.push(range)
+          }
+          pos=next
+        }
+        CSS.highlights.set('hiss-sentence',new Highlight(...ranges))
+      }
+      update()
+      document.addEventListener('selectionchange',update)
+      return ()=>{CSS.highlights.delete('hiss-sentence');document.removeEventListener('selectionchange',update)}
+    },[activeNodeId,focusScope,nodes])
 
     // Continuously record latest valid caret Range inside any editable block!
     useEffect(() => {
@@ -1263,6 +1342,101 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
           text: nextText,
         });
       },
+      getSelectionFont: () => {
+        const saved = savedRangeRef.current;
+        const targetId = saved?.nodeId || activeNodeId;
+        const el = targetId ? editableRefs.current.get(targetId) : undefined;
+        const node = saved?.range.commonAncestorContainer;
+        if (!el || !node || !el.contains(node)) return null;
+        const startEl =
+          node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+        const span = startEl?.closest('span[data-font-id]') as HTMLElement | null;
+        if (!span || !el.contains(span)) return null;
+        const fid = span.dataset.fontId || '';
+        return isFontFamilyId(fid) ? fid : null;
+      },
+      execFont: (fontId) => {
+        const saved = savedRangeRef.current;
+        const targetId = saved?.nodeId || activeNodeId;
+        const el = targetId ? editableRefs.current.get(targetId) : undefined;
+        if (!el || !saved || !el.contains(saved.range.commonAncestorContainer)) return false;
+        const range = saved.range.cloneRange();
+        if (range.collapsed) return false;
+        el.focus();
+        const unwrapNestedFonts = (root: ParentNode) => {
+          root.querySelectorAll('span[data-font-id]').forEach((inner) => {
+            const parent = inner.parentNode;
+            if (!parent) return;
+            while (inner.firstChild) parent.insertBefore(inner.firstChild, inner);
+            parent.removeChild(inner);
+          });
+        };
+        const sel = window.getSelection();
+        if (fontId === null) {
+          // If the entire selection sits inside a single font span, unwrap it cleanly when fully selected or reset fragment.
+          const ancestor =
+            range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+              ? (range.commonAncestorContainer as HTMLElement)
+              : range.commonAncestorContainer.parentElement;
+          const wrapping = ancestor?.closest('span[data-font-id]') as HTMLElement | null;
+          if (wrapping && el.contains(wrapping) && range.toString() === wrapping.textContent) {
+            const parent = wrapping.parentNode;
+            if (parent) {
+              const nextRange = document.createRange();
+              const first = wrapping.firstChild;
+              const last = wrapping.lastChild;
+              while (wrapping.firstChild) parent.insertBefore(wrapping.firstChild, wrapping);
+              parent.removeChild(wrapping);
+              if (first && last) {
+                nextRange.setStartBefore(first);
+                nextRange.setEndAfter(last);
+                if (sel) {
+                  sel.removeAllRanges();
+                  sel.addRange(nextRange);
+                }
+                savedRangeRef.current = { nodeId: targetId, range: nextRange.cloneRange() };
+              }
+            }
+          } else {
+            const frag = range.extractContents();
+            unwrapNestedFonts(frag);
+            const first = frag.firstChild;
+            const last = frag.lastChild;
+            range.insertNode(frag);
+            if (first && last) {
+              const nextRange = document.createRange();
+              nextRange.setStartBefore(first);
+              nextRange.setEndAfter(last);
+              if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(nextRange);
+              }
+              savedRangeRef.current = { nodeId: targetId, range: nextRange.cloneRange() };
+            }
+          }
+        } else {
+          const frag = range.extractContents();
+          unwrapNestedFonts(frag);
+          const span = document.createElement('span');
+          span.dataset.fontId = fontId;
+          span.style.fontFamily = getFontOption(fontId).cssFamily;
+          span.appendChild(frag);
+          range.insertNode(span);
+          const nextRange = document.createRange();
+          nextRange.selectNodeContents(span);
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(nextRange);
+          }
+          savedRangeRef.current = { nodeId: targetId, range: nextRange.cloneRange() };
+        }
+        const nextText = serializeEditable(el);
+        const currentNode = nodes.find((n) => n.id === targetId);
+        if (currentNode && (currentNode.type === 'paragraph' || currentNode.type === 'heading' || currentNode.type === 'blockquote')) {
+          updateNode(targetId, { ...currentNode, text: nextText });
+        }
+        return true;
+      },
     }));
 
     const updateNode = (id: string, nextNode: DocNode) => {
@@ -1275,22 +1449,25 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
 
     const deleteNode = (id: string) => {
       const target = nodes.find((n) => n.id === id);
+      let label = 'بخش حذف شد.';
       if (target && target.type === 'table') {
         const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'table').length;
         setDeletedHint({ kind: 'table', deletedNum: num });
+        label = 'جدول حذف شد.';
       } else if (target && target.type === 'image') {
         const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'image').length;
         setDeletedHint({ kind: 'figure', deletedNum: num });
+        label = 'تصویر حذف شد.';
       }
-      if (nodes.length <= 1) {
-        onChange([{ id: makeNodeId('p'), type: 'paragraph', text: '' }], footnotes, references);
-        return;
+      const nextNodes =
+        nodes.length <= 1
+          ? [{ id: makeNodeId('p'), type: 'paragraph' as const, text: '' }]
+          : nodes.filter((n) => n.id !== id);
+      if ((target?.type === 'table' || target?.type === 'image') && onStructuralDelete) {
+        onStructuralDelete(label, nextNodes, footnotes, references);
+      } else {
+        onChange(nextNodes, footnotes, references);
       }
-      onChange(
-        nodes.filter((n) => n.id !== id),
-        footnotes,
-        references,
-      );
     };
 
     const removeFootnote = (fnId: string) => {
@@ -1299,7 +1476,12 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
           ? { ...n, text: n.text.replace(new RegExp(`\\[\\^${fnId}\\]`, 'g'), '') }
           : n,
       );
-      onChange(cleanedNodes, footnotes.filter((f) => f.id !== fnId), references);
+      const nextFootnotes = footnotes.filter((f) => f.id !== fnId);
+      if (onStructuralDelete) {
+        onStructuralDelete('پاورقی حذف شد.', cleanedNodes, nextFootnotes, references);
+      } else {
+        onChange(cleanedNodes, nextFootnotes, references);
+      }
     };
 
     const reorderReferences = (fromIdx: number, toIdx: number) => {
@@ -1317,7 +1499,12 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
           ? { ...n, text: n.text.replace(new RegExp(`\\[@${refId}\\]`, 'g'), '') }
           : n,
       );
-      onChange(cleanedNodes, footnotes, references.filter((r) => r.id !== refId));
+      const nextRefs = references.filter((r) => r.id !== refId);
+      if (onStructuralDelete) {
+        onStructuralDelete('منبع حذف شد.', cleanedNodes, footnotes, nextRefs);
+      } else {
+        onChange(cleanedNodes, footnotes, nextRefs);
+      }
     };
 
     let figNum = 0;
@@ -1366,7 +1553,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
               const imgId = node.src.startsWith('hiss-img:')
                 ? node.src.slice('hiss-img:'.length)
                 : '';
-              const resolved = imgId ? imagesMap[imgId]?.dataUrl || '' : node.src;
+              const resolved = imgId ? imagesMap[imgId]?.dataUrl || '' : '';
               const imgCapPos = node.captionPosition || 'bottom';
 
               const imgCaptionEl = (
