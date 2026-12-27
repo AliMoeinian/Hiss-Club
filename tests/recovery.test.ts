@@ -72,3 +72,45 @@ test('an older client refuses to change a library written by a newer schema', as
   await expect(transact({ base, docs: [createBlankDoc()] })).rejects.toThrow();
   expect(await snapshots()).toHaveLength(0);
 });
+
+test('A09 mid-migration failure followed by boot() restart preserves original data and isolates single-version restore', async () => {
+  let seen = 0;
+  const put = IDBObjectStore.prototype.put;
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value: unknown,
+    key?: IDBValidKey,
+  ) {
+    if (this.name === 'documents' && ++seen === 2) {
+      throw new DOMException('Disk full mid-migration', 'QuotaExceededError');
+    }
+    return put.call(this, value, key);
+  });
+  await expect(transact()).rejects.toThrow();
+  expect(localStorage.getItem(DOCS_KEY)).toBe(legacy);
+  spy.mockRestore();
+
+  // Restart after failure succeeds and preserves both legacy documents intact
+  const { boot } = await import('../src/lib/useLibrary');
+  const recovered = await boot();
+  expect(recovered.docs).toEqual(original);
+
+  // Edit doc[0] to produce a snapshot, then restore it as a copy without touching doc[0] or doc[1]
+  const editedDocs = [
+    { ...recovered.docs[0], title: 'One Updated', content: 'new text' },
+    recovered.docs[1],
+  ];
+  const afterEdit = await transact({ base: recovered, docs: editedDocs });
+  const hist = await snapshots();
+  expect(hist.length).toBeGreaterThanOrEqual(1);
+  const snapDoc = hist.find((s) => s.doc.id === recovered.docs[0].id)!.doc;
+  const restoredCopy = { ...snapDoc, id: 'restored_one', title: 'Restored One' };
+  const afterRestore = await transact({
+    base: afterEdit,
+    docs: [restoredCopy, ...afterEdit.docs],
+  });
+  expect(afterRestore.docs).toHaveLength(3);
+  expect(afterRestore.docs.find((d) => d.id === editedDocs[0].id)).toEqual(editedDocs[0]);
+  expect(afterRestore.docs.find((d) => d.id === editedDocs[1].id)).toEqual(editedDocs[1]);
+  expect(afterRestore.docs.find((d) => d.id === 'restored_one')?.title).toBe('Restored One');
+});
