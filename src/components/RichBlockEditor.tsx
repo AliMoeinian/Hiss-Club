@@ -561,7 +561,22 @@ const TextBlock: React.FC<TextBlockProps> = ({
       return;
     }
     e.preventDefault();
-    document.execCommand('insertText', false, plain);
+    if (!plain) return;
+    const inserted = document.execCommand('insertText', false, plain);
+    if (!inserted) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && ref.current?.contains(sel.anchorNode)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const textNode = document.createTextNode(plain);
+        range.insertNode(textNode);
+        range.setStartAfter(textNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        ref.current.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
   };
 
   const typeStyle =

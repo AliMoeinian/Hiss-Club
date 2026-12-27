@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/Version-0.5.0-B85D32?style=flat-square&labelColor=1E1A16)
+![Version](https://img.shields.io/badge/Version-0.5.1-B85D32?style=flat-square&labelColor=1E1A16)
 ![Language](https://img.shields.io/badge/Language-Persian%20(RTL%20Only)-2F6653?style=flat-square&labelColor=1E1A16)
 ![Architecture](https://img.shields.io/badge/Storage-Local--First-6F675C?style=flat-square&labelColor=1E1A16)
 ![Stack](https://img.shields.io/badge/React%2019-TypeScript%20%2B%20Vite%206-1E1A16?style=flat-square&labelColor=F0E9DC)
@@ -123,6 +123,14 @@ npm run build
 <div dir="rtl">
 
 برای مراحل تست، بازیابی و استقرار به [راهنمای انتشار](docs/release.md) مراجعه کنید.
+
+## تغییرات نسخه ۰.۵.۱ (`v0.5.1`)
+
+- خروج از حالت **پیش‌نمایش** با کلید `Escape` (زمانی که دیالوگ یا منوی باز نیست)
+- افزودن fallback امن `Selection/Range` هنگام Paste محدودشده در ویرایشگر بلوکی
+- رفع نمایش خام `\\n` در پنجره انتخاب سند دیگر صفحه بازیابی (`Recovery`) و افزودن دکمه **کپی گزارش خطای پاک‌سازی‌شده** بدون متن کاربر
+- همگام‌سازی برچسب نسخه در بنر و اسکریپت اجرای ویندوز، افزودن تلاش مجدد خودکار (`retries`) روی CI و ارتقای GitHub Actions به `v7`
+- افزودن تست‌های کامل پذیرش فاز ۱ (`A04`، `A06`، `A09`) و فاز ۲ (`B01` تا `B05`) در Vitest و Playwright
 
 ## تغییرات نسخه ۰.۵.۰ (`v0.5.0`)
 

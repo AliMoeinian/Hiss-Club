@@ -128,3 +128,77 @@ test('article mode section numbering computes 1, 1.1, 1.2, 1.3 and 1.1.1 without
   const noteHtml = renderMarkdownToHtml(md);
   expect(noteHtml).not.toContain('۱.۱');
 });
+
+test('B01 reorder refs 9 and 10, repeated citations, delete ref, and keep plain prose numbers', () => {
+  const refs = Array.from({ length: 10 }, (_, i) => ({ id: 'ref_' + (i + 1), text: 'Source ' + (i + 1) }));
+  const nodes: DocNode[] = [
+    { id: 'p1', type: 'paragraph', text: 'طبق [@ref_9] و [@ref_10] و دوباره [@ref_9]؛ اعداد عادی ۹، ۱۰، 9 و 10 ثابت بمانند.' },
+  ];
+  // Swap ref 9 and ref 10
+  const swapped = [...refs];
+  [swapped[8], swapped[9]] = [swapped[9], swapped[8]];
+  const mdSwapped = docStructureToMarkdown(nodes, [], swapped);
+  expect(mdSwapped).toContain('طبق [10] و [9] و دوباره [10]؛ اعداد عادی ۹، ۱۰، 9 و 10 ثابت بمانند.');
+  expect(mdSwapped).toContain('[@9]: Source 10');
+  expect(mdSwapped).toContain('[@10]: Source 9');
+
+  // Delete ref 9 and ensure plain prose numbers remain intact
+  const deleted = refs.filter((r) => r.id !== 'ref_9');
+  const mdDeleted = docStructureToMarkdown(nodes, [], deleted);
+  expect(mdDeleted).toContain('اعداد عادی ۹، ۱۰، 9 و 10 ثابت بمانند.');
+  expect(parseDocumentBlocks(mdDeleted).references).toHaveLength(9);
+});
+
+test('B01 table math handles Persian/English digits, decimals, negatives, excluded rows', () => {
+  const rows = [['۱۲٫۵'], ['-2.5'], ['10'], ['۹۹۹'], ['متن']];
+  expect(computeColumnMath(rows, 0, 'sum', [3])).toBe('جمع: ۲۰');
+  expect(computeColumnMath(rows, 0, 'avg', [3])).toBe('میانگین: ۶.۶۷');
+  expect(computeColumnMath(rows, 0, 'min', [3])).toBe('کمینه: -۲.۵');
+  expect(computeColumnMath(rows, 0, 'max', [3])).toBe('بیشینه: ۱۲.۵');
+  expect(computeColumnMath(rows, 0, 'count', [3])).toBe('تعداد: ۳');
+});
+
+test('B01 deleting table/figure emits stale cross-reference warning without rewriting prose', () => {
+  const nodes: DocNode[] = [
+    { id: 'p1', type: 'paragraph', text: 'همان‌طور که در جدول ۱ و جدول ۲ و شکل ۲ دیده می‌شود.' },
+    {
+      id: 't1',
+      type: 'table',
+      table: { style: 'latex', caption: 'A', headers: ['X'], aligns: ['right'], rows: [['1']] },
+    },
+    { id: 'img1', type: 'image', src: 'hiss-img:img_1', caption: 'F1' },
+  ];
+  const warns = scanTableFigureMentions(nodes, { kind: 'table', deletedNum: 1 });
+  expect(warns.some((w) => w.matchText === 'جدول ۱')).toBe(true);
+  expect(warns.some((w) => w.matchText === 'جدول ۲')).toBe(true);
+  expect(warns.some((w) => w.matchText === 'شکل ۲')).toBe(true);
+  expect((nodes[0] as { text: string }).text).toBe('همان‌طور که در جدول ۱ و جدول ۲ و شکل ۲ دیده می‌شود.');
+});
+
+test('B01 golden round-trip compares markdown, preview HTML, and clean copy for scientific fidelity', () => {
+  const md = [
+    'مقدار **P(A|B) = -0.25** و ارجاع [1] و پاورقی[^1]',
+    '',
+    ':::table-editorial نمونه',
+    '| متغیر | مقدار |',
+    '| --- | ---: |',
+    '| X | -2.5 |',
+    '| Y | ۱۲٫۵ |',
+    ':::',
+    '',
+    '[^1]: DOI 10.1234/TEST.1',
+    '[@1]: https://example.org/paper',
+  ].join('\n');
+  const html = renderMarkdownToHtml(md);
+  expect(html).toContain('P(A|B) = -0.25');
+  expect(html).toContain('class="hiss-cite-ref"');
+  expect(html).toContain('class="hiss-fn-ref"');
+  expect(html).toContain('DOI 10.1234/TEST.1');
+  const copy = stripMarkdownForCopy(md);
+  expect(copy).not.toContain('**');
+  expect(copy).toContain('P(A|B) = -0.25');
+  expect(copy).toContain('-2.5');
+  expect(copy).toContain('۱۲٫۵');
+  expect(copy).toContain('DOI 10.1234/TEST.1');
+  expect(copy).toContain('[1] https://example.org/paper');
+});

@@ -724,6 +724,10 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         return;
       }
       if(e.isComposing || document.querySelector('[role="dialog"]') || library.busy)return
+      if (e.key === 'Escape' && previewMode) {
+        setPreviewMode(false);
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if(proposal && !(mod && e.shiftKey && e.key.toLowerCase()==='e')) return;
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -749,7 +753,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [proposal, cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
+  }, [proposal, previewMode, cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
 
   const wordCount = useMemo(() => countWords(activeDoc.content || ''), [activeDoc.content]);
   const charCount = (activeDoc.content || '').length;
