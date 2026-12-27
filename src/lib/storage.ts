@@ -59,17 +59,21 @@ export function loadProfile(): LocalProfile | null {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LocalProfile;
-    if (parsed && typeof parsed.name === 'string' && parsed.name.trim()) return parsed;
+    if (parsed && typeof parsed.name === 'string' && parsed.name.trim()) {
+      if (!['bachelor','master','phd'].includes(parsed.degree ?? '')) delete parsed.degree;
+      return parsed;
+    }
   } catch {
     // ignore
   }
   return null;
 }
 
-export function saveProfile(name: string): LocalProfile {
+export function saveProfile(name: string, degree?: LocalProfile['degree']): LocalProfile {
   const profile: LocalProfile = {
     name: name.trim(),
-    createdAt: new Date().toISOString(),
+    degree,
+    createdAt: loadProfile()?.createdAt ?? new Date().toISOString(),
   };
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   return profile;

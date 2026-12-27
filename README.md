@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/Version-0.2.1-B85D32?style=flat-square&labelColor=1E1A16)
+![Version](https://img.shields.io/badge/Version-0.5.0-B85D32?style=flat-square&labelColor=1E1A16)
 ![Language](https://img.shields.io/badge/Language-Persian%20(RTL%20Only)-2F6653?style=flat-square&labelColor=1E1A16)
 ![Architecture](https://img.shields.io/badge/Storage-Local--First-6F675C?style=flat-square&labelColor=1E1A16)
 ![Stack](https://img.shields.io/badge/React%2019-TypeScript%20%2B%20Vite%206-1E1A16?style=flat-square&labelColor=F0E9DC)
@@ -123,6 +123,14 @@ npm run build
 <div dir="rtl">
 
 برای مراحل تست، بازیابی و استقرار به [راهنمای انتشار](docs/release.md) مراجعه کنید.
+
+## تغییرات نسخه ۰.۵.۰ (`v0.5.0`)
+
+- برای فعال‌سازی پروپوزال دانشگاه اصفهان، در ورود اولیه یا حساب محلی مقطع را انتخاب کنید. برداشتن تیک دانشجو، پروپوزال‌ها را بدون حذف پنهان می‌کند.
+- قالب‌های کارشناسی، ارشد و دکترا با امضای اختیاری دانشجو، تصاویر، جدول‌های قابل ویرایش، ارجاعات و پاورقی‌های Word در دسترس‌اند. راهنمای کامل در مسیر `/proposal/` قرار دارد.
+- در مقاله و پروپوزال، ورود منابع از متن چندخطی، CSV، TXT و XLSX با پیش‌نمایش و حفظ ترتیب پشتیبانی می‌شود.
+- بکاپ شامل اطلاعات هویتی و امضاهای درج‌شده است. فایل‌های خروجی و بکاپ را عمومی نکنید. داده‌های محلی به دامنه و مرورگر وابسته‌اند.
+- این نسخه برای آزمون محلی است. تأیید دانشگاه، بازبینی حقوق استفاده از نشان‌ها و آزمون دستگاه‌های واقعی پیش از عرضه عمومی باقی است.
 
 ## تغییرات نسخه ۰.۲.۱ (`v0.2.1`)
 

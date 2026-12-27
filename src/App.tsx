@@ -30,10 +30,10 @@ function AppRoutes() {
   }, []);
 
   const handleEnter = useCallback(
-    (name: string) => {
+    (name: string, degree?: LocalProfile['degree']) => {
       let saved: LocalProfile;
       try {
-        saved = saveProfile(name);
+        saved = saveProfile(name, degree);
       } catch {
         alert('مرورگر اجازه ذخیره محلی نمی‌دهد. پیش از شروع دسترسی حافظه را بررسی کنید.');
         return;
@@ -81,9 +81,9 @@ function AppRoutes() {
               >
                 <WriterPage
                   profile={profile}
-                  onRenameProfile={(name) => {
+                  onRenameProfile={(name, degree) => {
                     try {
-                      setProfile(saveProfile(name));
+                      setProfile(saveProfile(name, degree));
                     } catch {
                       alert('نام ذخیره نشد');
                     }

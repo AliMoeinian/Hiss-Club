@@ -1,3 +1,4 @@
+import { proposalImages, isMediaKey, readCells } from './proposalMedia';
 import { z } from 'zod';
 import type { WritingDoc, EditorSettings, StoredImage } from '../types';
 import { getImagesMap, extractImageIdsFromMarkdown } from './imageStore';
@@ -45,6 +46,19 @@ export const documents = z
       id,
       title: text,
       content: text,
+      proposal: z
+        .object({
+          degree: z.enum(['bachelor', 'master', 'phd']),
+          fields: z.record(id, text).refine((fields) =>
+            Object.entries(fields).every(([key, value]) => {
+              if (isMediaKey(key)) return !value || /^img_[\w-]+$/.test(value);
+              if (/^table\d+$/.test(key)) return readCells(value).length > 0;
+              if (key === 'advisors') return /^(?:[1-9]|10)$/.test(value);
+              return true;
+            }),
+          ),
+        })
+        .optional(),
       docMode: z.enum(['note', 'article']).optional(),
       nodes: z.array(node).refine(unique).optional(),
       footnotes: entries.optional(),
@@ -103,7 +117,7 @@ export function mediaIds(docs: WritingDoc[]) {
   return [
     ...new Set(
       docs.flatMap((d) => [
-        ...extractImageIdsFromMarkdown(d.content),
+        ...(d.proposal ? proposalImages(d.proposal.fields) : extractImageIdsFromMarkdown(d.content)),
         ...(d.nodes ?? []).flatMap((n) => (n.type === 'image' ? [n.src.slice(9)] : [])),
       ]),
     ),
@@ -156,10 +170,15 @@ export async function readBackup(file: File) {
     img.id = next;
   }
   for (const doc of parsed.docs) {
-    doc.content = doc.content.replace(
-      /(!\[.*?\]\(hiss-img:)(img_\w+)\)/g,
-      (_, prefix, key) => prefix + mapping.get(key) + ')',
-    );
+    if (doc.proposal) {
+      const fields = doc.proposal.fields;
+      for (const [key, value] of Object.entries(fields))
+        if (isMediaKey(key)) fields[key] = mapping.get(value) ?? '';
+    } else
+      doc.content = doc.content.replace(
+        /(!\[.*?\]\(hiss-img:)(img_\w+)\)/g,
+        (_, prefix, key) => prefix + mapping.get(key) + ')',
+      );
     for (const n of doc.nodes ?? [])
       if (n.type === 'image') n.src = 'hiss-img:' + mapping.get(n.src.slice(9));
   }

@@ -5,8 +5,28 @@ import type { WritingDoc, StoredImage } from '../types';
 
 export type Library = { docs: WritingDoc[]; epoch: string; revision: number };
 type Snapshot = { doc: WritingDoc; when: number; reason: string };
-type Meta = Omit<Library, 'docs'> & { order: string[]; schemaVersion?: number; migratedFromLegacy?: boolean };
-const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+type Meta = Omit<Library, 'docs'> & {
+  order: string[];
+  schemaVersion?: number;
+  migratedFromLegacy?: boolean;
+};
+// Schema parsing and journal recovery can reorder properties or omit undefined optionals.
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((v, i) => sameData(v, b[i]))
+    );
+  const left = a as Record<string, unknown>,
+    right = b as Record<string, unknown>;
+  for (const k of Object.keys(left)) if (!sameData(left[k], right[k])) return false;
+  return Object.keys(right).every((k) => right[k] === undefined || Object.hasOwn(left, k));
+}
+export const sameDocument = (a?: WritingDoc, b?: WritingDoc) => sameData(a, b);
 const byId = (docs: WritingDoc[]) => new Map(docs.map((d) => [d.id, d]));
 
 // Only apply the delta from this tab. Concurrent edits never silently replace another version.
@@ -19,8 +39,8 @@ export function reconcile(base: WritingDoc[], desired: WritingDoc[], current: Wr
     const old = before.get(id),
       change = next.get(id),
       live = result.get(id);
-    if (equal(old, change) || equal(live, change)) continue;
-    if (!equal(live, old)) {
+    if (sameDocument(old, change) || sameDocument(live, change)) continue;
+    if (!sameDocument(live, old)) {
       conflict = true;
       if (change) {
         const copy = { ...change, id: createId(), title: 'نسخه هم‌زمان · ' + change.title };
@@ -67,6 +87,7 @@ export async function transact(change?: Change): Promise<Library & { conflict: b
       const all = store.getAll();
       all.onsuccess = () => {
         try {
+          if (state && (state.schemaVersion ?? 1) > 2) throw Error('unsupported schema');
           const raw = state ? null : localStorage.getItem(DOCS_KEY);
           const current = byId(all.result);
           const live = state
@@ -76,6 +97,7 @@ export async function transact(change?: Change): Promise<Library & { conflict: b
               : documents.parse(JSON.parse(raw));
           if ((state && live.length !== current.size) || !live.length || live.some((d) => !d))
             throw Error('missing');
+          if (state && !change) documents.parse(live);
           let epoch = state?.epoch ?? createId(),
             revision = state?.revision ?? 0;
           let docs = live,
@@ -109,7 +131,7 @@ export async function transact(change?: Change): Promise<Library & { conflict: b
               const next = byId(docs);
               for (const old of live) {
                 if (!next.has(old.id)) store.delete(old.id);
-                if (!equal(old, next.get(old.id)) && !checkpointIds.has(old.id)) {
+                if (!sameDocument(old, next.get(old.id)) && !checkpointIds.has(old.id)) {
                   history.add(
                     {
                       doc: old,
@@ -130,7 +152,7 @@ export async function transact(change?: Change): Promise<Library & { conflict: b
             if (!change?.reset) {
               const migratedFromLegacy = !state ? raw !== null : Boolean(state.migratedFromLegacy);
               for (const d of docs)
-                if (change?.clear || !equal(current.get(d.id), d)) store.put(d, d.id);
+                if (change?.clear || !sameDocument(current.get(d.id), d)) store.put(d, d.id);
               meta.put(
                 {
                   epoch,

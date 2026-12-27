@@ -63,10 +63,14 @@ async function compressImage(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('خطا در پردازش تصویر.');
-  ctx.drawImage(img, 0, 0, width, height);
 
   // Use JPEG for compatibility with Word (.docx) viewers!
   const mime = file.type === 'image/png' && file.size < 450_000 ? 'image/png' : 'image/jpeg';
+  if (mime === 'image/jpeg') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.drawImage(img, 0, 0, width, height);
   const dataUrl = canvas.toDataURL(mime, 0.84);
   return { dataUrl, mime, width, height };
 }

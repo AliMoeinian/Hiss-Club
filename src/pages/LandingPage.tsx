@@ -1,3 +1,6 @@
+import { StudentPicker } from '../components/StudentPicker';
+import { loadProfile } from '../lib/storage';
+import type { Degree } from '../types';
 import {useDialogFocus} from '../components/DialogFocus'
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -19,7 +22,7 @@ import { toPersianDigits } from '../lib/persianPolish';
 
 interface LandingPageProps {
   existingName?: string | null;
-  onEnter: (name: string) => void;
+  onEnter: (name: string, degree?: Degree) => void;
 }
 
 const TYPEWRITER_LINES = [
@@ -460,6 +463,7 @@ TableShowcaseCard.displayName = 'TableShowcaseCard';
    Main Animated Landing Page
    ============================================================================ */
 export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter }) => {
+  const [degree, setDegree] = useState(() => loadProfile()?.degree);
   const [nameInput, setNameInput] = useState(existingName || '');
   const [nameModalOpen, setNameModalOpen] = useState(false);
   useDialogFocus(nameModalOpen,()=>setNameModalOpen(false))
@@ -468,12 +472,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
     e.preventDefault();
     const trimmed = nameInput.trim();
     if (!trimmed) return;
-    onEnter(trimmed);
+    onEnter(trimmed, degree);
   };
 
   const handleHeaderStart = () => {
     if (existingName && existingName.trim()) {
-      onEnter(existingName.trim());
+      onEnter(existingName.trim(), degree);
     } else {
       setNameModalOpen(true);
     }
@@ -511,7 +515,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96 }}
-                role="dialog" aria-modal="true" aria-label="شروع نوشتن" tabIndex={-1} className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-6 shadow-2xl text-center"
+                role="dialog" aria-modal="true" aria-label="شروع نوشتن" tabIndex={-1} className="pointer-events-auto w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-6 shadow-2xl text-center"
               >
                 <div className="flex justify-center mb-3">
                   <BrandLogo size="sm" animated />
@@ -533,6 +537,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
                   placeholder="اسمت چیه؟ (مثلاً: سارا)"
                   className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-3 text-sm text-center text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
                 />
+                <StudentPicker value={degree} onChange={setDegree} />
                 <div className="mt-4 flex gap-2">
                   <button
                     type="button"
@@ -615,6 +620,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
               <ArrowLeft className="w-4 h-4" />
             </button>
           </motion.form>
+          <StudentPicker value={degree} onChange={setDegree} />
 
           <p className="mt-3 text-[11px] text-[var(--ink-muted)]">
             نام نمایشی و نوشته‌ها در همین مرورگر ذخیره می‌شوند. برای نگهداری و انتقال، پشتیبان بگیر.
@@ -759,7 +765,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
             alimoeinian.top
           </a>
         </div>
-        <nav className="flex justify-center gap-4 flex-wrap mt-5 underline"><a href="/help/">راهنما</a><a href="/privacy/">حریم خصوصی</a><a href="/terms/">شرایط استفاده</a><a href="/contact/">تماس</a><a href="/about/">درباره ما</a><a href="/faq/">پرسش‌های متداول</a></nav>
+        <nav className="flex justify-center gap-4 flex-wrap mt-5 underline"><a href="/help/">راهنما</a><a href="/proposal/">راهنمای پروپوزال</a><a href="/privacy/">حریم خصوصی</a><a href="/terms/">شرایط استفاده</a><a href="/contact/">تماس</a><a href="/about/">درباره ما</a><a href="/faq/">پرسش‌های متداول</a></nav>
       </footer>
     </div>
   );

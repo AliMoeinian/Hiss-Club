@@ -1,3 +1,4 @@
+import { StudentPicker } from './StudentPicker';
 import {useDialogFocus} from '../components/DialogFocus'
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,7 +12,7 @@ interface LocalAccountModalProps {
   profile: LocalProfile;
   noteCount: number;
   totalWords: number;
-  onRename: (newName: string) => void;
+  onRename: (newName: string, degree?: LocalProfile['degree']) => void;
   onExportBackup: () => void;
   onDeleteAllNotes: () => void;
   onResetAccount: () => void;
@@ -32,13 +33,17 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
 }) => {
   useDialogFocus(open,onClose)
   const [name, setName] = useState(profile.name);
+  const [degree, setDegree] = useState(profile.degree);
+  React.useEffect(() => {
+    if (open) { setName(profile.name); setDegree(profile.degree); }
+  }, [open, profile]);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = name.trim();
     if (!clean) return;
-    onRename(clean);
+    onRename(clean, degree);
     onClose();
   };
 
@@ -61,7 +66,7 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              role="dialog" aria-modal="true" aria-label="حساب محلی" tabIndex={-1} className="pointer-events-auto w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="حساب محلی" tabIndex={-1} className="pointer-events-auto w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
@@ -91,6 +96,8 @@ export const LocalAccountModal: React.FC<LocalAccountModalProps> = ({
               </div>
 
               <form onSubmit={handleSaveName} className="space-y-2 mb-5">
+                <StudentPicker value={degree} onChange={setDegree} />
+                {(degree || profile.degree) && <p className="text-xs text-[var(--ink-muted)]">تغییر مقطع یا لغو عضویت، قالب پیش‌نویس‌های قبلی را تغییر نمی‌دهد.</p>}
                 <label className="text-[11px] font-semibold text-[var(--ink-muted)] block">
                   نام نمایشی (فقط روی همین مرورگر)
                 </label>

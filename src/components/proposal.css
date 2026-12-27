@@ -1,0 +1,171 @@
+.proposal {
+  font-size: 13px;
+  line-height: 2;
+  color: var(--ink);
+  & details,
+  & section {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px 20px;
+    margin-bottom: 14px;
+    background: var(--bg-elevated);
+  }
+  & summary,
+  & h2 {
+    font-weight: bold;
+    font-size: 15px;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & summary::marker {
+    color: var(--accent);
+  }
+  & .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+    gap: 12px 18px;
+    margin: 14px 0;
+  }
+  & input[type='text'],
+  & textarea {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    margin-top: 4px;
+  }
+  & textarea {
+    font-size: 16px;
+    line-height: 2.2;
+    resize: vertical;
+    min-height: 9rem;
+    field-sizing: content;
+    margin: 14px 0 6px;
+  }
+  & input:focus,
+  & textarea:focus {
+    outline: 1px solid var(--accent);
+  }
+  & input[type='checkbox'] {
+    accent-color: var(--accent);
+    cursor: pointer;
+    width: 16px;
+    height: 16px;
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+    padding: 5px 8px;
+    border-radius: 12px;
+  }
+  & button:hover {
+    background: var(--surface-hover);
+  }
+  & button.primary {
+    background: var(--ink);
+    color: var(--bg);
+    padding: 9px 18px;
+  }
+  & button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  & table {
+    width: 100%;
+    margin: 12px 0;
+  }
+  & td,
+  & th {
+    min-width: 38px;
+    border: 1px solid var(--border);
+    padding: 5px;
+    text-align: center;
+  }
+  & td:first-child {
+    min-width: 180px;
+  }
+  & p {
+    margin: 10px 0;
+  }
+}
+
+.proposal .proposal-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  color: var(--accent);
+  position: relative;
+  font-weight: 600;
+}
+.proposal-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.proposal-upload:focus-within {
+  outline: 1px solid var(--accent);
+  border-radius: 8px;
+}
+.proposal .custom-grid td {
+  min-width: 132px;
+}
+.proposal .custom-grid tr:first-child {
+  background: var(--surface-subtle);
+  font-weight: bold;
+}
+.proposal .custom-grid input {
+  margin: 0;
+}
+.proposal .media {
+  background: var(--bg);
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.proposal .ref-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-radius: 12px;
+}
+.proposal .ref-row[data-over='true'] {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+}
+.proposal .ref-row textarea {
+  min-height: 48px;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.9;
+  field-sizing: content;
+}
+.proposal .ref-row button {
+  padding: 6px;
+}
+.proposal .ref-controls {
+  display: flex;
+}
+@media (max-width: 560px) {
+  .proposal .ref-controls {
+    flex-direction: column;
+  }
+  .proposal .ref-row textarea {
+    min-height: 84px;
+  }
+}

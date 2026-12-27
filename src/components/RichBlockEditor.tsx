@@ -1,3 +1,4 @@
+import {ReferenceImport} from './ReferenceImport';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Plus,
@@ -2077,6 +2078,9 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
               </button>
             </div>
 
+            <ReferenceImport count={references.length} append={entries=>onChange(nodes,footnotes,[
+              ...references,...entries.map(text=>({id:makeNodeId('ref'),text}))
+            ])}/>
             {references.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[var(--border-strong)] py-5 text-center text-xs text-[var(--ink-muted)]">
                 هنوز منبعی اضافه نشده است. در متن روی جای دلخواه کلیک کنید و دکمه «منبع» را بزنید.

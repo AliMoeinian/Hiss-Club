@@ -288,8 +288,8 @@ test('metadata and sitemap exclude personal and unpublished routes', async ({ re
   const xml = await (await request.get('/sitemap.xml')).text();
   expect(xml).not.toContain('/p/');
   expect(xml).not.toContain('/welcome');
-  expect(xml.match(/<loc>/g)).toHaveLength(7);
-  for (const path of ['/', '/help/', '/contact/', '/terms/', '/faq/', '/about/', '/privacy/']) {
+  expect(xml.match(/<loc>/g)).toHaveLength(8);
+  for (const path of ['/', '/help/', '/proposal/', '/contact/', '/terms/', '/faq/', '/about/', '/privacy/']) {
     const html = await (await request.get(path)).text();
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('rel="canonical"');

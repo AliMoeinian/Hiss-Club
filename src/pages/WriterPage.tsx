@@ -1,3 +1,5 @@
+import { ProposalEditor } from '../components/ProposalEditor';
+import { degrees } from '../types';
 import {boot,useLibrary} from '../lib/useLibrary'
 import type {Library} from '../lib/library'
 import {Recovery} from '../components/Recovery'
@@ -91,7 +93,7 @@ import type {
 
 interface WriterPageProps {
   profile: LocalProfile;
-  onRenameProfile: (name: string) => void;
+  onRenameProfile: (name: string, degree?: LocalProfile['degree']) => void;
   onResetAccount: () => void;
   onExitToLanding?: () => void;
 }
@@ -163,18 +165,28 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
   const editorHandleRef = useRef<RichBlockEditorHandle | null>(null);
 
-  const activeDoc = useMemo(
-    () => docs.find((d) => d.id === activeId) || docs[0],
-    [docs, activeId],
-  );
+  const visibleDocs = useMemo(() => profile.degree ? docs : docs.filter(d => !d.proposal), [docs, profile.degree]);
+  const selected = visibleDocs.find(d => d.id === activeId);
+  const fallback = useMemo(() => selected || visibleDocs.find(d => !d.proposal && d.docMode !== 'article')
+    || (profile.degree ? visibleDocs[0] : undefined) || createBlankDoc(), [selected,visibleDocs,profile.degree]);
+  const activeDoc = selected ?? fallback;
+  useEffect(() => {
+    if (selected || library.busy) return;
+    if (!visibleDocs.includes(fallback)) {
+      setDocs(prev => prev.some(d => !d.proposal && d.docMode !== 'article') ? prev : [fallback,...prev]);
+    }
+    setPreviewMode(false);
+    window.scrollTo(0,0);
+  }, [selected, visibleDocs, fallback, library.busy, setDocs]);
 
   const currentDocId=useRef(activeDoc.id)
   currentDocId.current=activeDoc.id
   const activeStructure = useMemo(
-    () => ensureDocStructure(activeDoc),
+    () => activeDoc.proposal ? { nodes: [], references: [], footnotes: [] } : ensureDocStructure(activeDoc),
     [activeDoc],
   );
 
+  const proposal = activeDoc.proposal;
   const docMode: DocMode = activeDoc.docMode || 'note';
 
   const showToast = useCallback(
@@ -202,6 +214,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   }, [settings,activeDoc.id,activeId]);
 
   useEffect(() => {
+    if (activeDoc.proposal) return;
     const ids = extractImageIdsFromMarkdown(activeDoc.content || '');
     activeStructure.nodes.forEach((n) => {
       if (n.type === 'image' && n.src.startsWith('hiss-img:')) {
@@ -586,14 +599,35 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       editorHandleRef.current?.focusFirstBlock()
     }
   },[activeDoc.id])
-  const handleCreateDoc = useCallback(() => {
-    const fresh = createBlankDoc('');
-    fresh.docMode = docMode;
-    setDocs((prev) => [fresh, ...prev]);
+  const createDocument = (mode: DocMode | 'proposal') => {
+    const fresh = createBlankDoc();
+    if (mode === 'proposal') {
+      if (!profile.degree) return;
+      fresh.proposal = { degree: profile.degree, fields: {} };
+      fresh.title = 'پروپوزال ' + degrees[profile.degree];
+    } else fresh.docMode = mode;
+    setDocs(prev => [fresh, ...prev]);
     setActiveId(fresh.id);
     setPreviewMode(false);
-    focusNewDoc.current=fresh.id;
-  }, [docMode]);
+    focusNewDoc.current = fresh.id;
+  };
+  const handleCreateDoc = () => createDocument(proposal && profile.degree ? 'proposal' : docMode);
+  const switchMode = (mode: DocMode | 'proposal') => {
+    if (!proposal && mode !== 'proposal') return updateActiveMeta({ docMode: mode });
+    const existing = docs.find(d => mode === 'proposal'
+      ? d.proposal?.degree === profile.degree
+      : !d.proposal && (d.docMode || 'note') === mode);
+    setPreviewMode(false);
+    if (existing) setActiveId(existing.id);
+    else createDocument(mode);
+  };
+  const proposalButton = profile.degree && (
+    <button onClick={() => switchMode('proposal')}
+      aria-pressed={proposal?.degree === profile.degree}
+      className="rounded-full px-2.5 py-1 cursor-pointer text-[var(--ink-muted)] aria-pressed:bg-[var(--bg-elevated)] aria-pressed:text-[var(--accent)] aria-pressed:font-bold aria-pressed:shadow-sm">
+      پروپوزال
+    </button>
+  );
 
   const handlePrintPdf=useCallback(async()=>{
     const id=activeDoc.id
@@ -691,6 +725,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       }
       if(e.isComposing || document.querySelector('[role="dialog"]') || library.busy)return
       const mod = e.ctrlKey || e.metaKey;
+      if(proposal && !(mod && e.shiftKey && e.key.toLowerCase()==='e')) return;
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         cycleFocusScope();
@@ -714,18 +749,19 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
+  }, [proposal, cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
 
   const wordCount = useMemo(() => countWords(activeDoc.content || ''), [activeDoc.content]);
   const charCount = (activeDoc.content || '').length;
   const readingMins = estimateReadingMinutes(wordCount);
   const [quickIssues,setQuickIssues]=useState(0)
   useEffect(()=>{
+    if (proposal) return;
     const timer=window.setTimeout(()=>{
       setQuickIssues(detectQuickIssues(activeDoc.title+'\n'+activeDoc.content))
     },650)
     return ()=>window.clearTimeout(timer)
-  },[activeDoc.title,activeDoc.content])
+  },[activeDoc.title,activeDoc.content,proposal])
   const goalPct = Math.min(100, Math.round((wordCount / Math.max(1, activeDoc.wordGoal || 500)) * 100));
   const nextFnNumber = useMemo(
     () => getOrderedFootnotes(activeStructure.nodes, activeStructure.footnotes).ordered.length + 1,
@@ -794,9 +830,9 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           {/* Mode Toggle: نوشتن متن / نوشتن مقاله */}
           <div className="hidden md:flex items-center rounded-full bg-[var(--surface-subtle)] p-0.5 mr-1 text-[11px]">
             <button
-              onClick={() => updateActiveMeta({ docMode: 'note' })}
+              onClick={() => switchMode('note')}
               className={`rounded-full px-2.5 py-1 font-medium transition-all cursor-pointer ${
-                docMode === 'note'
+                !proposal && docMode === 'note'
                   ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-sm font-bold'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
@@ -805,17 +841,18 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             </button>
             <button
               onClick={() => {
-                updateActiveMeta({ docMode: 'article' });
+                switchMode('article');
                 showToast('حالت مقاله فعال شد — بخش منابع و ارجاع Drag & Drop باز است.');
               }}
               className={`rounded-full px-2.5 py-1 font-medium transition-all cursor-pointer ${
-                docMode === 'article'
+                !proposal && docMode === 'article'
                   ? 'bg-[var(--bg-elevated)] text-[var(--accent)] shadow-sm font-bold'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               نوشتن مقاله
             </button>
+            {proposalButton}
           </div>
 
           <button
@@ -829,6 +866,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
         {/* Always-visible compact utility cluster: Polish, Preview, Export, Fullscreen(lg), Settings, Account */}
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          {!proposal && <>
           <button
             onClick={handlePolish}
             title="اصلاح هوشمند فارسی (Ctrl+Shift+P)"
@@ -861,6 +899,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             <Share2 className="w-[16px] h-[16px]" />
           </button>
 
+          </>}
           <button
             onClick={toggleFullscreen}
             title="تمام‌صفحه"
@@ -903,21 +942,22 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       <div className="no-print md:hidden flex justify-center pt-2 px-4">
         <div className="inline-flex items-center rounded-full bg-[var(--surface-subtle)] p-0.5 text-[11px]">
           <button
-            onClick={() => updateActiveMeta({ docMode: 'note' })}
+            onClick={() => switchMode('note')}
             className={`rounded-full px-3 py-1 font-medium cursor-pointer ${
-              docMode === 'note' ? 'bg-[var(--bg-elevated)] text-[var(--ink)] font-bold shadow-sm' : 'text-[var(--ink-muted)]'
+              !proposal && docMode === 'note' ? 'bg-[var(--bg-elevated)] text-[var(--ink)] font-bold shadow-sm' : 'text-[var(--ink-muted)]'
             }`}
           >
             نوشتن متن
           </button>
           <button
-            onClick={() => updateActiveMeta({ docMode: 'article' })}
+            onClick={() => switchMode('article')}
             className={`rounded-full px-3 py-1 font-medium cursor-pointer ${
-              docMode === 'article' ? 'bg-[var(--bg-elevated)] text-[var(--accent)] font-bold shadow-sm' : 'text-[var(--ink-muted)]'
+              !proposal && docMode === 'article' ? 'bg-[var(--bg-elevated)] text-[var(--accent)] font-bold shadow-sm' : 'text-[var(--ink-muted)]'
             }`}
           >
             نوشتن مقاله
           </button>
+          {proposalButton}
         </div>
       </div>
 
@@ -971,7 +1011,14 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       </AnimatePresence>
 
       {/* Main Visual Writing Sheet — extra bottom breathing room so floating dock NEVER covers content */}
-      <main className="relative z-10 flex-1 w-full px-5 sm:px-8 pt-8 sm:pt-14 pb-24">
+      {proposal ? <ProposalEditor key={'proposal-'+activeDoc.id} proposal={proposal}
+        onCreate={handleCreateDoc}
+        onChange={fields => updateActiveMeta({
+          proposal: { ...proposal, fields },
+          title: fields.title?.trim() || 'پروپوزال ' + degrees[proposal.degree],
+          content: Array.from({length:proposal.degree==='bachelor'?5:10},(_,i)=>fields['answer'+i])
+            .filter(Boolean).join('\n'),
+        })} /> : <main className="relative z-10 flex-1 w-full px-5 sm:px-8 pt-8 sm:pt-14 pb-24">
         <div
           dir="rtl"
           className={`print-sheet mx-auto text-right transition-all duration-300 ${MEASURE_CLASS[settings.measureWidth]}`}
@@ -1042,10 +1089,10 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             </>
           )}
         </div>
-      </main>
+      </main>}
 
       {/* Unified Docked Writing & Insert Strip (No clipping at 390px, 768px, 862px, or Desktop!) */}
-      {!previewMode && (
+      {!proposal && !previewMode && (
         <div
           className={`no-print fixed bottom-10 inset-x-0 z-20 flex justify-center px-3 pointer-events-none transition-opacity duration-500 ${
             isChromeDimmed ? 'opacity-25 hover:opacity-100' : 'opacity-100'
@@ -1092,7 +1139,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
               onClick={openReferenceModal}
               title="درج منبع / ارجاع درون‌متنی [۱]"
               className={`inline-flex items-center gap-1 rounded-full p-1.5 sm:px-2 sm:py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
-                docMode === 'article'
+                !proposal && docMode === 'article'
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
               }`}
@@ -1101,7 +1148,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
               <span className="hidden sm:inline">منبع</span>
             </button>
 
-            {docMode === 'article' && (
+            {!proposal && docMode === 'article' && (
               <button
                 type="button"
                 onMouseDown={(e) => {
@@ -1238,7 +1285,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
       {/* Compact Upward Selection-Font Picker Popover */}
       <AnimatePresence>
-        {!previewMode && fontPickerOpen && (
+        {!proposal && !previewMode && fontPickerOpen && (
           <>
             <div
               onClick={() => setFontPickerOpen(false)}
@@ -1300,7 +1347,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
       {/* Upward Article Section Picker (strictly Article Mode!) */}
       <AnimatePresence>
-        {!previewMode && docMode === 'article' && sectionPickerOpen && (
+        {!proposal && !previewMode && docMode === 'article' && sectionPickerOpen && (
           <>
             <div
               onClick={() => setSectionPickerOpen(false)}
@@ -1377,7 +1424,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           <span className="hidden sm:inline">{toPersianDigits(charCount)} نویسه</span>
           <span className="opacity-50">·</span>
           <span>{readingMins === 0 ? 'کمتر از ۱' : toPersianDigits(readingMins)} دقیقه</span>
-          {quickIssues > 0 && !previewMode && (
+          {!proposal && quickIssues > 0 && !previewMode && (
             <>
               <span className="opacity-50 hidden md:inline">·</span>
               <button
@@ -1438,7 +1485,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       <DocumentsDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        docs={docs}
+        docs={visibleDocs}
         activeId={activeDoc.id}
         onSelect={(id) => {
           setActiveId(id);
@@ -1455,6 +1502,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           if (!orig) return;
           const copy = createBlankDoc(orig.title ? `${orig.title} (کپی)` : 'کپی نوشته');
           copy.docMode = orig.docMode;
+          if (orig.proposal) copy.proposal = structuredClone(orig.proposal);
           copy.content = orig.content;
           copy.nodes = orig.nodes ? JSON.parse(JSON.stringify(orig.nodes)) : undefined;
           copy.footnotes = orig.footnotes ? JSON.parse(JSON.stringify(orig.footnotes)) : undefined;
@@ -1530,9 +1578,9 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         profile={profile}
         noteCount={docs.length}
         totalWords={accountOpen ? docs.reduce((sum, d) => sum + countWords(d.content || ''), 0):0}
-        onRename={(newName) => {
-          onRenameProfile(newName);
-          showToast(`نام حساب محلی به «${newName}» تغییر کرد.`);
+        onRename={(newName, degree) => {
+          onRenameProfile(newName, degree);
+          showToast(`تنظیمات حساب محلی ذخیره شد.`);
         }}
         onExportBackup={library.backup}
         onDeleteAllNotes={()=>void library.clear(false)}

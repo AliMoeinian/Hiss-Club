@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { transact, type Library, type Change, snapshots } from './library';
+import { transact, sameDocument, type Library, type Change, snapshots } from './library';
 import { downloadBackup, readBackup, documents } from './backup';
 import { clearProfileAndAllData, createBlankDoc, createId, downloadTextFile, DOCS_KEY } from './storage';
 import type { WritingDoc, EditorSettings } from '../types';
@@ -26,10 +26,7 @@ export async function boot() {
       localStorage.removeItem(key);
       continue;
     }
-    const queued = [
-      ...(change.checkpoint ? [change.checkpoint] : []),
-      ...(change.checkpoints ?? []),
-    ];
+    const queued = [...(change.checkpoint ? [change.checkpoint] : []), ...(change.checkpoints ?? [])];
     state = await transact({
       base: { ...change.base, docs: documents.parse(change.base.docs) },
       docs: documents.parse(change.docs),
@@ -81,7 +78,8 @@ export function useLibrary(
         try {
           if (dirty) setSavedAt('saving');
           const before = base.current;
-          const pendingCheckpoints = dirty && checkpoints.current.length ? [...checkpoints.current] : undefined;
+          const pendingCheckpoints =
+            dirty && checkpoints.current.length ? [...checkpoints.current] : undefined;
           const result = await transact(
             dirty ? { base: before, docs: target, checkpoints: pendingCheckpoints } : undefined,
           );
@@ -103,7 +101,8 @@ export function useLibrary(
           } else if (dirty) {
             // Further keystrokes were based on target, not on remote changes.
             base.current = { ...result, docs: target };
-            if (pendingCheckpoints) checkpoints.current = checkpoints.current.slice(pendingCheckpoints.length);
+            if (pendingCheckpoints)
+              checkpoints.current = checkpoints.current.slice(pendingCheckpoints.length);
             if (result.conflict) setSavedAt('conflict');
           }
           if (dirty) notify();
@@ -246,8 +245,8 @@ export function useLibrary(
       apply(result);
       notify();
       const check = await transact();
-      if (!items.every((i) => check.docs.some((d) => d.id === i.id && d.content === i.content)))
-        throw Error('verify');
+      const restored = new Map(check.docs.map((d) => [d.id, d]));
+      if (!items.every((i) => sameDocument(i, restored.get(i.id)))) throw Error('verify');
       if (replace && parsed.settings) setSettings(parsed.settings);
       setNotice('بازیابی انجام شد. تعداد نوشته‌های واردشده: ' + items.length);
     });

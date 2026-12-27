@@ -34,7 +34,15 @@ export interface ParsedTable {
   summary?: TableSummaryConfig;
 }
 
+export const degrees = { bachelor: 'کارشناسی', master: 'کارشناسی ارشد', phd: 'دکترا' } as const;
+export type Degree = keyof typeof degrees;
+export interface Proposal {
+  degree: Degree;
+  fields: Record<string, string>;
+}
+
 export interface LocalProfile {
+  degree?: Degree;
   name: string;
   createdAt: string;
 }
@@ -65,6 +73,7 @@ export type DocNode =
   | { id: string; type: 'table'; table: ParsedTable };
 
 export interface WritingDoc {
+  proposal?: Proposal;
   id: string;
   title: string;
   content: string; // kept synced as clean Markdown for export/share/backup
