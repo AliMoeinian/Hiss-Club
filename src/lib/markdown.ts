@@ -421,7 +421,7 @@ function renderInlineHtml(
   out = out.replace(/\[\^([^\]]+)\]/g, (_, key) => {
     const fn = fnMap.get(key.trim());
     const fa = fn ? fn.faNumber : toPersianDigits(key);
-    const id = fn ? fn.enNumber : key;
+    const id = fn ? fn.enNumber : String(key).replace(/[^\w-]/g, '') || '0';
     return `<sup class="hiss-fn-ref"><a href="#hiss-fn-${id}" id="hiss-ref-${id}">${fa}</a></sup>`;
   });
   // Academic reference brackets `[1]` ONLY when matching an actual defined reference!
@@ -537,7 +537,10 @@ export function renderMarkdownToHtml(
         const capHtml = table.caption
           ? `<figcaption style="margin:${table.captionPosition === 'bottom' ? '0.65rem 0 0' : '0 0 0.65rem'}"><strong>جدول ${toPersianDigits(tableNum)}:</strong> ${renderInlineHtml(table.caption, fnMap, refNums)}</figcaption>`
           : '';
-        const alignAt = (idx: number) => table.aligns[idx] || 'right';
+        const alignAt = (idx: number) => {
+          const a = table.aligns[idx];
+          return a === 'left' || a === 'center' || a === 'right' ? a : 'right';
+        };
         const renderCellBadge = (raw: string) => {
           const t = raw.trim();
           if (t === '✓') {

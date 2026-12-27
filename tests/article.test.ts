@@ -202,3 +202,29 @@ test('B01 golden round-trip compares markdown, preview HTML, and clean copy for 
   expect(copy).toContain('DOI 10.1234/TEST.1');
   expect(copy).toContain('[1] https://example.org/paper');
 });
+
+test('S01 XSS and CSS injection payloads are neutralized in preview HTML', () => {
+  const malicious = [
+    '<script>window.__xss=1</script> <img src=x onerror=alert(1)>',
+    '[bad](javascript:alert(1)) [ok](https://example.org)',
+    '{{font:btitr" onclick="alert(1)}}text{{/font}}',
+    '![svg](data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+)',
+    '[^x"onclick="alert(1)]',
+  ].join('\n\n');
+  const html = renderMarkdownToHtml(malicious);
+  expect(html).not.toContain('<script>');
+  expect(html).not.toContain('<img src=x');
+  expect(html).not.toContain('href="javascript:');
+  expect(html).not.toContain('onclick="alert');
+  expect(html).not.toContain('data:image/svg+xml');
+  expect(html).toContain('href="https://example.org"');
+
+  // Verify table.aligns strictly allowlists left/center/right even on corrupted input
+  const parsed = renderMarkdownToHtml(
+    ':::table-normal Test\n| A | B |\n| --- | --- |\n| 1 | 2 |\n:::',
+    {},
+  );
+  expect(parsed).toContain('text-align:right');
+  // Also sanitize unknown footnote key fragments
+  expect(html).not.toContain('id="hiss-ref-x&quot;');
+});

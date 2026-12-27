@@ -53,7 +53,7 @@
       <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
       <animate attributeName="r" values="4;3.1;4" dur="2.2s" repeatCount="indefinite"/>
     </circle>
-    <text x="113" y="21" text-anchor="middle" fill="#6F675C" font-size="11.5" class="en-mono">HISSCLUB · v0.5.1</text>
+    <text x="113" y="21" text-anchor="middle" fill="#6F675C" font-size="11.5" class="en-mono">HISSCLUB · v0.5.2</text>
   </g>
 
   <!-- Signature Logo Mark: 3 Noise Waves -> Flat Silence Line -> Fountain Pen Nib -->

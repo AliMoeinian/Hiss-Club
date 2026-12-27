@@ -57,7 +57,7 @@ const HeroTypewriter: React.FC = React.memo(() => {
   }, [charCount, deleting, lineIdx]);
 
   return (
-    <div className="mt-6 h-10 sm:h-12 flex items-center justify-center">
+    <div className="mt-6 min-h-[4rem] sm:min-h-[3rem] flex items-center justify-center px-2">
       <p className="text-base sm:text-xl text-[var(--ink-muted)] font-medium inline-flex items-center gap-0.5">
         <span>{TYPEWRITER_LINES[lineIdx].slice(0, charCount)}</span>
         <span

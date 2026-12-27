@@ -77,7 +77,7 @@ export function Recovery({ errorCode }: { errorCode?: string }) {
     const safeReport = JSON.stringify(
       {
         app: 'hissclub',
-        version: '0.5.1',
+        version: '0.5.2',
         error: errorCode || 'unknown',
         time: new Date().toISOString(),
         platform: typeof navigator !== 'undefined' ? navigator.platform : '',
