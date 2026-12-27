@@ -110,7 +110,8 @@ test('B03 multi-page night-theme A4 PDF hides toolbars and keeps wide table/figu
   expect(header).toBe('%PDF-');
   const pageCount = (pdfBytes.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
   expect(pageCount).toBeGreaterThanOrEqual(2);
-  // Return from print preview with Escape keeps editor intact
+  // Wait for the export modal exit animation to unmount before pressing Escape
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(title(page)).toHaveValue('آزمون PDF چندصفحه‌ای');
 });
