@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const title = (p: Page) => p.getByPlaceholder('عنوان...');
 const body = (p: Page) => p.locator('[contenteditable=true]').first();
@@ -72,7 +73,7 @@ test('B02 fast typing, ZWNJ, bidirectional text, composition, formatting, focus,
   await expect(page.locator('.quiet-prose')).toHaveCount(0);
 });
 
-test('B03 multi-page night-theme A4 PDF hides toolbars and keeps wide table/figure legible', async ({ page, browserName }, info) => {
+test('B03 exports multi-page night-theme A4 PDF with a table in the source', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'chromium', 'page.pdf is Chromium-only');
   await enter(page);
   await createDoc(page, 'آزمون PDF چندصفحه‌ای');
@@ -83,7 +84,7 @@ test('B03 multi-page night-theme A4 PDF hides toolbars and keeps wide table/figu
   await page.keyboard.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
 
-  // Seed multi-page content with wide table + footnote directly in editor flow
+  // Seed multi-page content and insert a table.
   await body(page).click();
   const longText = Array.from({ length: 18 }, (_, i) => `بند ${i + 1}: متن پژوهشی فارسی برای سنجش صفحه‌بندی A4، حاشیه‌ها، فونت و عدم بریدگی.`.repeat(4)).join(' ');
   await page.keyboard.insertText(longText);
@@ -116,7 +117,7 @@ test('B03 multi-page night-theme A4 PDF hides toolbars and keeps wide table/figu
   await expect(title(page)).toHaveValue('آزمون PDF چندصفحه‌ای');
 });
 
-test('B04 viewports (320-1440 + short landscape), 4 themes contrast, 9 fonts, and reference touch buttons', async ({ page }) => {
+test('B04 viewports (320-1440 + short landscape) and four theme contrast ratios', async ({ page }) => {
   await enter(page);
   await createDoc(page, 'آزمون واکنش‌گرایی');
   await page.getByRole('button', { name: 'نوشتن مقاله' }).first().click();
@@ -139,7 +140,8 @@ test('B04 viewports (320-1440 + short landscape), 4 themes contrast, 9 fonts, an
   await page.setViewportSize({ width: 1280, height: 760 });
   const contrasts = await page.evaluate(() => {
     const lum = (hex: string) => {
-      const m = hex.trim().match(/^#?([0-9a-f]{6})$/i);
+      const expanded = hex.trim().replace(/^#([a-f0-9])([a-f0-9])([a-f0-9])$/i, '#$1$1$2$2$3$3');
+      const m = expanded.match(/^#?([0-9a-f]{6})$/i);
       if (!m) return null;
       const n = parseInt(m[1], 16);
       const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
@@ -162,12 +164,29 @@ test('B04 viewports (320-1440 + short landscape), 4 themes contrast, 9 fonts, an
     document.documentElement.setAttribute('data-theme', 'cream');
     return res;
   });
+  expect(Object.keys(contrasts)).toEqual(['cream', 'sage', 'paper', 'night']);
   for (const [theme, ratio] of Object.entries(contrasts)) {
     expect(ratio, `contrast for ${theme}`).toBeGreaterThanOrEqual(4.5);
   }
 });
 
-test('B05 Recovery screen preserves corrupt IndexedDB data, downloads rescue.json, and copies sanitized report', async ({ page }) => {
+test('B02 paste persists when insertText throws', async ({ page }) => {
+  await enter(page);
+  await createDoc(page, 'چسباندن');
+  await body(page).click();
+  await body(page).evaluate(el => {
+    document.execCommand = () => { throw new Error('unsupported'); };
+    const evt = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(evt, 'clipboardData', { value: { getData: () => 'خط اول\nخط دوم' } });
+    el.dispatchEvent(evt);
+  });
+  await expect(body(page)).toHaveText(/خط اول\nخط دوم/, { useInnerText: true });
+  await expect(page.getByText('ذخیره شد ✓')).toBeVisible({ timeout: 7500 });
+  await page.reload();
+  await expect(body(page)).toHaveText(/خط اول\nخط دوم/, { useInnerText: true });
+});
+
+test('B05 Recovery preserves corrupt localStorage, downloads raw data and copies sanitized report', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('hissclub_docs_v1', '{secret-user-content-corrupt');
@@ -184,5 +203,15 @@ test('B05 Recovery screen preserves corrupt IndexedDB data, downloads rescue.jso
 
   // Verify sanitized report button does not leak user content
   const copyBtn = page.getByText('کپی گزارش خطای پاک‌سازی‌شده');
-  await expect(copyBtn).toBeVisible();
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async (text: string) => { document.body.dataset.report = text; } },
+  }).clipboard !== undefined);
+  await copyBtn.click();
+  const raw = await page.locator('body').getAttribute('data-report');
+  expect(raw).not.toContain('secret-user-content');
+  expect(raw).not.toContain('کاربر');
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  expect(JSON.parse(raw!)).toEqual({
+    app: 'hissclub', version, error: 'unknown', time: expect.any(String), platform: expect.any(String),
+  });
 });

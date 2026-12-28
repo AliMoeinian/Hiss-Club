@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/Version-0.5.2-B85D32?style=flat-square&labelColor=1E1A16)
+![Version](https://img.shields.io/badge/Version-0.5.3-B85D32?style=flat-square&labelColor=1E1A16)
 ![Language](https://img.shields.io/badge/Language-Persian%20(RTL%20Only)-2F6653?style=flat-square&labelColor=1E1A16)
 ![Architecture](https://img.shields.io/badge/Storage-Local--First-6F675C?style=flat-square&labelColor=1E1A16)
 ![Stack](https://img.shields.io/badge/React%2019-TypeScript%20%2B%20Vite%206-1E1A16?style=flat-square&labelColor=F0E9DC)
@@ -123,6 +123,12 @@ npm run build
 <div dir="rtl">
 
 برای مراحل تست، بازیابی و استقرار به [راهنمای انتشار](docs/release.md) مراجعه کنید.
+
+## تغییرات نسخه ۰.۵.۳ (`v0.5.3`)
+
+- اصلاح چسباندن متن چندخطی در مرورگرهایی که دستور درج متن را محدود می‌کنند
+- محدود کردن نوع خطا در گزارش بازیابی و خواندن نسخه از تنظیمات پروژه
+- بررسی ماندگاری متن پس از بارگذاری مجدد، محتوای گزارش و کنتراست هر چهار تم
 
 ## تغییرات نسخه ۰.۵.۲ (`v0.5.2`)
 

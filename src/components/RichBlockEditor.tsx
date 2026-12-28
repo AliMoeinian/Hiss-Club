@@ -562,21 +562,28 @@ const TextBlock: React.FC<TextBlockProps> = ({
     }
     e.preventDefault();
     if (!plain) return;
-    const inserted = document.execCommand('insertText', false, plain);
-    if (!inserted) {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && ref.current?.contains(sel.anchorNode)) {
-        const range = sel.getRangeAt(0);
-        range.deleteContents();
-        const textNode = document.createTextNode(plain);
-        range.insertNode(textNode);
-        range.setStartAfter(textNode);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        ref.current.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+    const editor = ref.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.rangeCount || !editor.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+    const before = editor.innerHTML;
+    try {
+      if (document.execCommand?.('insertText', false, plain)) return;
+    } catch {
+      // Some browsers disable the legacy editing command.
     }
+    if (editor.innerHTML === before) {
+      if (!sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!editor.contains(range.commonAncestorContainer)) return;
+      range.deleteContents();
+      const textNode = document.createTextNode(plain);
+      range.insertNode(textNode);
+      range.setStartAfter(textNode);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
   };
 
   const typeStyle =

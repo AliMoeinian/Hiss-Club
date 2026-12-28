@@ -1,4 +1,5 @@
 import React from 'react';
+import { version } from '../../package.json';
 import { DOCS_KEY, downloadTextFile, saveActiveDocId } from '../lib/storage';
 import { openDB } from '../lib/imageStore';
 
@@ -77,7 +78,7 @@ export function Recovery({ errorCode }: { errorCode?: string }) {
     const safeReport = JSON.stringify(
       {
         app: 'hissclub',
-        version: '0.5.2',
+        version,
         error: errorCode || 'unknown',
         time: new Date().toISOString(),
         platform: typeof navigator !== 'undefined' ? navigator.platform : '',
@@ -120,7 +121,8 @@ export function Recovery({ errorCode }: { errorCode?: string }) {
 export class Boundary extends React.Component<React.PropsWithChildren> {
   state: { failed: boolean; errorCode: string } = { failed: false, errorCode: '' };
   static getDerivedStateFromError(error: unknown) {
-    const name = error instanceof Error && /^[A-Za-z0-9_]+$/.test(error.name) ? error.name : 'RenderError';
+    const name = error instanceof Error && ['TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'Error'].includes(error.name)
+      ? error.name : 'RenderError';
     return { failed: true, errorCode: name };
   }
   render() {
