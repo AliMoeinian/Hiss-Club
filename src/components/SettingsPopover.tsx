@@ -1,7 +1,7 @@
 import {useDialogFocus} from '../components/DialogFocus'
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { DigitStyle, EditorSettings, FontScale, MeasureWidth, PaperTheme } from '../types';
+import type { DigitStyle, EditorSettings, FontScale, MeasureWidth, PaperStyle, PaperTheme } from '../types';
 import { PERSIAN_FONTS } from '../lib/fonts';
 import { toPersianDigits } from '../lib/persianPolish';
 
@@ -16,9 +16,22 @@ interface SettingsPopoverProps {
 
 const THEMES: Array<{ id: PaperTheme; label: string; swatch: string; ring: string }> = [
   { id: 'cream', label: 'کرم', swatch: '#F8F4EC', ring: '#B85D32' },
+  { id: 'sepia', label: 'سپیا', swatch: '#F1E5CD', ring: '#8E4B20' },
   { id: 'sage', label: 'مریم‌گلی', swatch: '#E9F0EC', ring: '#2F6653' },
+  { id: 'sky', label: 'آبی آرام', swatch: '#EAF1F8', ring: '#275888' },
+  { id: 'blush', label: 'گلبهی', swatch: '#F8EEEA', ring: '#9B4448' },
   { id: 'paper', label: 'سفید', swatch: '#FFFFFF', ring: '#18181B' },
   { id: 'night', label: 'شب', swatch: '#151614', ring: '#DFA54E' },
+  { id: 'slate', label: 'ذغالی', swatch: '#18202C', ring: '#68A4E8' },
+];
+
+const PAPER_STYLES: Array<{ id: PaperStyle; label: string; swatchClass: string }> = [
+  { id: 'plain', label: 'ساده', swatchClass: 'paper-swatch-plain' },
+  { id: 'lined', label: 'خط‌دار', swatchClass: 'paper-swatch-lined' },
+  { id: 'notebook', label: 'دفتر', swatchClass: 'paper-swatch-notebook' },
+  { id: 'dotted', label: 'نقطه‌چین', swatchClass: 'paper-swatch-dotted' },
+  { id: 'grid', label: 'شطرنجی', swatchClass: 'paper-swatch-grid' },
+  { id: 'kraft', label: 'بافت‌دار', swatchClass: 'paper-swatch-kraft' },
 ];
 
 export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
@@ -51,6 +64,8 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                 {THEMES.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
+                    aria-pressed={settings.theme === t.id}
                     onClick={() => onChange({ theme: t.id })}
                     className="flex flex-col items-center gap-1 cursor-pointer"
                   >
@@ -73,6 +88,39 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                     </span>
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Tactile Stationery Paper Style */}
+            <div>
+              <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-2">
+                حالت کاغذ
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {PAPER_STYLES.map((ps) => {
+                  const active = (settings.paperStyle || 'plain') === ps.id;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChange({ paperStyle: ps.id })}
+                      className={`flex flex-col items-center gap-1 rounded-xl p-1.5 border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 text-[var(--ink)]'
+                          : 'bg-[var(--bg)] border-[var(--border)] text-[var(--ink-muted)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-full h-7 rounded-md border border-[var(--border)] ${ps.swatchClass}`}
+                      />
+                      <span className={`text-[10px] ${active ? 'font-bold text-[var(--ink)]' : ''}`}>
+                        {ps.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -193,6 +241,39 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               </div>
             </div>
 
+            {/* Local Smart Spellcheck */}
+            <div className="pt-3 border-t border-[var(--border)] space-y-2">
+              <div className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                غلط‌یاب هوشمند محلی
+              </div>
+              <label className="flex items-center justify-between text-xs text-[var(--ink)] cursor-pointer">
+                <span>غلط‌یاب زنده</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.spellcheck)}
+                  onChange={(e) => onChange({ spellcheck: e.target.checked })}
+                  className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+              <label
+                className={`flex items-center justify-between text-xs cursor-pointer ${
+                  settings.spellcheck ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] opacity-60'
+                }`}
+              >
+                <span>تشخیص محاوره (اختیاری)</span>
+                <input
+                  type="checkbox"
+                  disabled={!settings.spellcheck}
+                  checked={Boolean(settings.spellcheckInformal)}
+                  onChange={(e) => onChange({ spellcheckInformal: e.target.checked })}
+                  className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+              <p className="text-[10px] leading-4 text-[var(--ink-muted)]">
+                کاملاً آفلاین — فقط هنگام روشن‌شدن بارگذاری می‌شود و روی هر ۹ فونت کار می‌کند.
+              </p>
+            </div>
+
             {/* Word goal */}
             <div>
               <div className="flex items-center justify-between text-[11px] mb-1">
@@ -225,6 +306,10 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               <div className="flex justify-between">
                 <span>اصلاح فارسی</span>
                 <kbd dir="ltr" className="opacity-80">Ctrl+Shift+P</kbd>
+              </div>
+              <div className="flex justify-between">
+                <span>غلط‌یاب زنده</span>
+                <kbd dir="ltr" className="opacity-80">Ctrl+Shift+S</kbd>
               </div>
               <div className="flex justify-between">
                 <span>پیش‌نمایش / نوشتن</span>

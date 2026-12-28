@@ -7,6 +7,7 @@ export const PROFILE_KEY = 'hissclub_profile_v1';
 
 export const DEFAULT_SETTINGS: EditorSettings = {
   theme: 'cream',
+  paperStyle: 'plain',
   focusScope: 'off',
   typewriterMode: false,
   fontScale: 'md',
@@ -14,6 +15,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   measureWidth: 'comfortable',
   showLineStats: true,
   digitStyle: 'fa',
+  spellcheck: false,
+  spellcheckInformal: false,
 };
 
 const WELCOME_DOC_CONTENT = `درود به سکوت.

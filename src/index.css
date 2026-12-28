@@ -40,7 +40,30 @@
   --accent: #b85d32;
   --accent-soft: rgba(184, 93, 50, 0.12);
   --selection: rgba(184, 93, 50, 0.18);
+  --paper-rule: rgba(48, 40, 30, 0.13);
+  --paper-dot: rgba(48, 40, 30, 0.2);
+  --paper-margin: rgba(184, 93, 50, 0.34);
+  --paper-sheet: #fdfbf7;
   --editor-font: "Vazirmatn", system-ui, sans-serif;
+}
+
+[data-theme="sepia"] {
+  --bg: #f1e5cd;
+  --bg-elevated: #f7eedb;
+  --surface-subtle: rgba(44, 32, 21, 0.055);
+  --surface-hover: rgba(44, 32, 21, 0.095);
+  --border: rgba(44, 32, 21, 0.12);
+  --border-strong: rgba(44, 32, 21, 0.24);
+  --ink: #2c2015;
+  --ink-muted: #6c5742;
+  --ink-faint: rgba(44, 32, 21, 0.26);
+  --accent: #8e4b20;
+  --accent-soft: rgba(142, 75, 32, 0.13);
+  --selection: rgba(142, 75, 32, 0.2);
+  --paper-rule: rgba(92, 66, 38, 0.15);
+  --paper-dot: rgba(92, 66, 38, 0.23);
+  --paper-margin: rgba(142, 75, 32, 0.36);
+  --paper-sheet: #f5ebd4;
 }
 
 [data-theme="sage"] {
@@ -56,11 +79,53 @@
   --accent: #2f6653;
   --accent-soft: rgba(47, 102, 83, 0.12);
   --selection: rgba(47, 102, 83, 0.18);
+  --paper-rule: rgba(24, 65, 51, 0.13);
+  --paper-dot: rgba(24, 65, 51, 0.2);
+  --paper-margin: rgba(168, 74, 68, 0.3);
+  --paper-sheet: #f1f6f3;
+}
+
+[data-theme="sky"] {
+  --bg: #eaf1f8;
+  --bg-elevated: #f4f8fc;
+  --surface-subtle: rgba(23, 35, 48, 0.05);
+  --surface-hover: rgba(23, 35, 48, 0.085);
+  --border: rgba(23, 35, 48, 0.11);
+  --border-strong: rgba(23, 35, 48, 0.22);
+  --ink: #172330;
+  --ink-muted: #51667c;
+  --ink-faint: rgba(23, 35, 48, 0.24);
+  --accent: #275888;
+  --accent-soft: rgba(39, 88, 136, 0.12);
+  --selection: rgba(39, 88, 136, 0.18);
+  --paper-rule: rgba(39, 88, 136, 0.15);
+  --paper-dot: rgba(39, 88, 136, 0.22);
+  --paper-margin: rgba(182, 74, 74, 0.3);
+  --paper-sheet: #f4f8fc;
+}
+
+[data-theme="blush"] {
+  --bg: #f8eeea;
+  --bg-elevated: #fcf6f3;
+  --surface-subtle: rgba(45, 30, 29, 0.045);
+  --surface-hover: rgba(45, 30, 29, 0.08);
+  --border: rgba(45, 30, 29, 0.1);
+  --border-strong: rgba(45, 30, 29, 0.22);
+  --ink: #2d1e1d;
+  --ink-muted: #6f5956;
+  --ink-faint: rgba(45, 30, 29, 0.24);
+  --accent: #9b4448;
+  --accent-soft: rgba(155, 68, 72, 0.12);
+  --selection: rgba(155, 68, 72, 0.18);
+  --paper-rule: rgba(120, 62, 65, 0.13);
+  --paper-dot: rgba(120, 62, 65, 0.2);
+  --paper-margin: rgba(155, 68, 72, 0.34);
+  --paper-sheet: #fdf7f4;
 }
 
 [data-theme="paper"] {
-  --bg: #ffffff;
-  --bg-elevated: #fafafa;
+  --bg: #f7f7f8;
+  --bg-elevated: #ffffff;
   --surface-subtle: rgba(24, 24, 27, 0.04);
   --surface-hover: rgba(24, 24, 27, 0.075);
   --border: rgba(24, 24, 27, 0.09);
@@ -71,6 +136,10 @@
   --accent: #18181b;
   --accent-soft: rgba(24, 24, 27, 0.08);
   --selection: rgba(24, 24, 27, 0.14);
+  --paper-rule: rgba(56, 86, 128, 0.13);
+  --paper-dot: rgba(24, 24, 27, 0.19);
+  --paper-margin: rgba(190, 72, 72, 0.32);
+  --paper-sheet: #ffffff;
 }
 
 [data-theme="night"] {
@@ -86,6 +155,29 @@
   --accent: #dfa54e;
   --accent-soft: rgba(223, 165, 78, 0.16);
   --selection: rgba(223, 165, 78, 0.24);
+  --paper-rule: rgba(232, 227, 217, 0.11);
+  --paper-dot: rgba(232, 227, 217, 0.19);
+  --paper-margin: rgba(223, 165, 78, 0.32);
+  --paper-sheet: #191a17;
+}
+
+[data-theme="slate"] {
+  --bg: #18202c;
+  --bg-elevated: #202a39;
+  --surface-subtle: rgba(228, 235, 245, 0.06);
+  --surface-hover: rgba(228, 235, 245, 0.11);
+  --border: rgba(228, 235, 245, 0.11);
+  --border-strong: rgba(228, 235, 245, 0.26);
+  --ink: #e4ebf5;
+  --ink-muted: #93a3b8;
+  --ink-faint: rgba(228, 235, 245, 0.24);
+  --accent: #68a4e8;
+  --accent-soft: rgba(104, 164, 232, 0.16);
+  --selection: rgba(104, 164, 232, 0.24);
+  --paper-rule: rgba(186, 208, 236, 0.12);
+  --paper-dot: rgba(186, 208, 236, 0.2);
+  --paper-margin: rgba(232, 130, 128, 0.32);
+  --paper-sheet: #1c2533;
 }
 
 @layer base {
@@ -207,6 +299,418 @@ section.hiss-refs .hiss-refs-title,
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: 999px;
+}
+
+/* ============================================================================
+   Tactile Stationery Paper Styles (plain / lined / notebook / dotted / grid / kraft)
+   Exact integer line heights keep every Persian line seated right on ruled lines!
+   ============================================================================ */
+:root {
+  --line-h: 40px;
+}
+[data-font-scale="sm"] { --line-h: 34px; }
+[data-font-scale="md"] { --line-h: 40px; }
+[data-font-scale="lg"] { --line-h: 46px; }
+[data-font-scale="xl"] { --line-h: 52px; }
+
+.hiss-paper-sheet {
+  position: relative;
+  border-radius: 18px;
+  transition: background-color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+:is([data-paper="lined"], [data-paper="notebook"], [data-paper="dotted"], [data-paper="grid"], [data-paper="kraft"]) .hiss-paper-sheet {
+  background-color: var(--paper-sheet);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 46px -34px rgba(24, 20, 15, 0.28);
+  padding: 2rem 1.4rem 3.5rem;
+}
+@media (min-width: 640px) {
+  :is([data-paper="lined"], [data-paper="notebook"], [data-paper="dotted"], [data-paper="grid"], [data-paper="kraft"]) .hiss-paper-sheet {
+    padding: 2.5rem 2.75rem 4rem;
+  }
+}
+
+/* Lined & Classic Notebook: exact pixel-locked ruling on prose blocks + right margin rule */
+:is([data-paper="lined"], [data-paper="notebook"]) .hiss-editable[data-kind="paragraph"],
+:is([data-paper="lined"], [data-paper="notebook"]) .hiss-editable[data-kind="blockquote"] {
+  line-height: var(--line-h) !important;
+  margin-bottom: 0 !important;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--line-h) - 1px),
+    var(--paper-rule) calc(var(--line-h) - 1px),
+    var(--paper-rule) var(--line-h)
+  );
+  background-position: 0 0;
+}
+:is([data-paper="lined"], [data-paper="notebook"]) .hiss-blocks-list > :not(:first-child) {
+  margin-top: 0 !important;
+  margin-block-start: 0 !important;
+}
+:is([data-paper="lined"], [data-paper="notebook"]) .hiss-editable[data-kind="paragraph"] {
+  min-height: var(--line-h);
+}
+
+/* First sheet area fills gracefully with extra notebook lines when writing a short note */
+:is([data-paper="lined"], [data-paper="notebook"]) .hiss-paper-sheet::after {
+  content: "";
+  display: block;
+  height: calc(var(--line-h) * 4);
+  margin-top: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--line-h) - 1px),
+    var(--paper-rule) calc(var(--line-h) - 1px),
+    var(--paper-rule) var(--line-h)
+  );
+}
+
+/* Classic Notebook vertical right margin line (RTL!) */
+[data-paper="notebook"] .hiss-paper-sheet {
+  padding-right: 2.6rem !important;
+}
+[data-paper="notebook"] .hiss-paper-sheet::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 1.75rem;
+  width: 1.5px;
+  background-color: var(--paper-margin);
+  pointer-events: none;
+}
+@media (min-width: 640px) {
+  [data-paper="notebook"] .hiss-paper-sheet {
+    padding-right: 4rem !important;
+  }
+  [data-paper="notebook"] .hiss-paper-sheet::before {
+    right: 2.7rem;
+  }
+}
+
+/* Dotted Bullet-Journal Paper */
+[data-paper="dotted"] .hiss-paper-sheet {
+  background-image: radial-gradient(var(--paper-dot) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+  background-position: 12px 12px;
+}
+
+/* Graph / Engineering Grid Paper */
+[data-paper="grid"] .hiss-paper-sheet {
+  background-image:
+    linear-gradient(to left, var(--paper-rule) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-rule) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Tactile Cotton / Handmade Textured Paper */
+[data-paper="kraft"] .hiss-paper-sheet {
+  box-shadow:
+    inset 0 0 65px -24px rgba(120, 88, 52, 0.16),
+    0 18px 46px -34px rgba(24, 20, 15, 0.34);
+  background-image:
+    radial-gradient(rgba(120, 88, 52, 0.045) 1px, transparent 0),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' width='180' height='180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='0.065' filter='url(%23f)'/%3E%3C/svg%3E");
+  background-size: 22px 22px, 180px 180px;
+}
+
+/* Print stays spotless crisp white paper regardless of screen paper style */
+@media print {
+  .hiss-paper-sheet,
+  .hiss-editable,
+  .proposal textarea {
+    background: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .hiss-paper-sheet::before,
+  .hiss-paper-sheet::after {
+    display: none !important;
+  }
+}
+
+/* Subtle preview swatches inside SettingsPopover paper-style picker */
+.paper-swatch-plain { background-color: var(--paper-sheet); }
+.paper-swatch-lined {
+  background-color: var(--paper-sheet);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 7px, var(--paper-rule) 7px, var(--paper-rule) 8px);
+}
+.paper-swatch-notebook {
+  background-color: var(--paper-sheet);
+  background-image:
+    linear-gradient(to left, transparent 0, transparent 7px, var(--paper-margin) 7px, var(--paper-margin) 8.5px, transparent 8.5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 7px, var(--paper-rule) 7px, var(--paper-rule) 8px);
+}
+.paper-swatch-dotted {
+  background-color: var(--paper-sheet);
+  background-image: radial-gradient(var(--paper-dot) 1.1px, transparent 1.1px);
+  background-size: 8px 8px;
+}
+.paper-swatch-grid {
+  background-color: var(--paper-sheet);
+  background-image:
+    linear-gradient(to left, var(--paper-rule) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-rule) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+.paper-swatch-kraft {
+  background-color: var(--paper-sheet);
+  box-shadow: inset 0 0 12px rgba(120, 88, 52, 0.22);
+  background-image: radial-gradient(rgba(120, 88, 52, 0.14) 1px, transparent 0);
+  background-size: 5px 5px;
+}
+
+/* ============================================================================
+   Editorial Public Subpages (/help, /proposal, /privacy, /terms, /contact, /about, /faq, /404)
+   Pure CSS so static zero-JS pages look identical to the main app!
+   ============================================================================ */
+.hiss-doc-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.hiss-doc-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 4rem;
+  width: 100%;
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.hiss-doc-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: var(--ink);
+}
+.hiss-doc-brand-mark {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+.hiss-doc-brand-mark span {
+  color: var(--accent);
+}
+.hiss-doc-brand-tag {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.hiss-doc-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--ink);
+  color: var(--bg);
+  padding: 0.5rem 1.1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+  white-space: nowrap;
+}
+.hiss-doc-back-btn:hover {
+  opacity: 0.88;
+}
+.hiss-doc-main {
+  flex: 1;
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3.5rem;
+}
+@media (min-width: 640px) {
+  .hiss-doc-main {
+    padding: 3rem 1.5rem 4.5rem;
+  }
+}
+.hiss-doc-card {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 1.75rem;
+  padding: 1.75rem 1.35rem;
+  box-shadow: 0 20px 50px -34px rgba(30, 26, 20, 0.25);
+}
+@media (min-width: 640px) {
+  .hiss-doc-card {
+    padding: 2.75rem 2.75rem;
+  }
+}
+.hiss-doc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+.hiss-doc-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4vw, 2.55rem);
+  line-height: 1.3;
+  color: var(--ink);
+  margin: 0 0 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.hiss-doc-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.hiss-doc-para {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 2.15;
+  color: var(--ink);
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.hiss-doc-para:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.hiss-doc-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  border-radius: 1.15rem;
+  padding: 1rem 1.15rem;
+}
+.hiss-doc-step-num {
+  flex-shrink: 0;
+  width: 1.85rem;
+  height: 1.85rem;
+  margin-top: 0.2rem;
+  border-radius: 9999px;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.hiss-doc-step-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 2.05;
+  color: var(--ink);
+}
+.hiss-doc-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.hiss-doc-faq {
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  border-radius: 1.2rem;
+  padding: 1.15rem 1.25rem;
+}
+.hiss-doc-faq-q {
+  margin: 0 0 0.45rem;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.7;
+}
+.hiss-doc-faq-a {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  line-height: 2;
+}
+.hiss-doc-cta-wrap {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+.hiss-doc-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+  padding: 0.65rem 1.35rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  direction: ltr;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.hiss-doc-cta:hover {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+.hiss-doc-nav {
+  margin-top: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+.hiss-doc-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-elevated);
+  color: var(--ink-muted);
+  padding: 0.4rem 0.85rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+.hiss-doc-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+.hiss-doc-pill[aria-current="page"] {
+  background-color: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.hiss-doc-footer {
+  border-top: 1px solid var(--border);
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  line-height: 1.9;
+}
+.hiss-doc-footer a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* ============================================================================
@@ -582,6 +1086,42 @@ section.hiss-footnotes .hiss-fn-num {
 }
 
 ::highlight(hiss-sentence) { background-color: var(--accent-soft); color: var(--ink) }
+::highlight(hiss-spell-error) { text-decoration: underline wavy #c0392b 1.5px; text-underline-offset: 4px; background-color: rgba(192, 57, 43, 0.08) }
+::highlight(hiss-spell-halfspace) { text-decoration: underline wavy #b86b11 1.5px; text-underline-offset: 4px; background-color: rgba(184, 107, 17, 0.08) }
+::highlight(hiss-spell-arabic) { text-decoration: underline wavy #2563eb 1.5px; text-underline-offset: 4px; background-color: rgba(37, 99, 235, 0.08) }
+::highlight(hiss-spell-context) { text-decoration: underline wavy #7e22ce 1.5px; text-underline-offset: 4px; background-color: rgba(147, 51, 234, 0.08) }
+::highlight(hiss-spell-informal) { text-decoration: underline dotted #2f6653 1.5px; text-underline-offset: 4px; background-color: rgba(47, 102, 83, 0.07) }
+[data-theme="night"] ::highlight(hiss-spell-error),
+[data-theme="slate"] ::highlight(hiss-spell-error) { text-decoration-color: #f87171; background-color: rgba(248, 113, 113, 0.14) }
+[data-theme="night"] ::highlight(hiss-spell-halfspace),
+[data-theme="slate"] ::highlight(hiss-spell-halfspace) { text-decoration-color: #fbbf24; background-color: rgba(251, 191, 36, 0.14) }
+[data-theme="night"] ::highlight(hiss-spell-arabic),
+[data-theme="slate"] ::highlight(hiss-spell-arabic) { text-decoration-color: #60a5fa; background-color: rgba(96, 165, 250, 0.14) }
+[data-theme="night"] ::highlight(hiss-spell-context),
+[data-theme="slate"] ::highlight(hiss-spell-context) { text-decoration-color: #c084fc; background-color: rgba(192, 132, 252, 0.14) }
+[data-theme="night"] ::highlight(hiss-spell-informal),
+[data-theme="slate"] ::highlight(hiss-spell-informal) { text-decoration-color: #6ee7b7; background-color: rgba(110, 231, 183, 0.12) }
+
+.hiss-spell-badge-error { background-color: rgba(192, 57, 43, 0.12); color: #9f2a1f }
+.hiss-spell-badge-halfspace { background-color: rgba(184, 107, 17, 0.14); color: #8c520d }
+.hiss-spell-badge-arabic { background-color: rgba(37, 99, 235, 0.12); color: #1d4ed8 }
+.hiss-spell-badge-context { background-color: rgba(147, 51, 234, 0.12); color: #6b21a8 }
+.hiss-spell-badge-informal { background-color: rgba(47, 102, 83, 0.12); color: #234f40 }
+.hiss-spell-fixed { background-color: rgba(47, 102, 83, 0.12); color: #234f40 }
+.hiss-spell-demo-error { background-color: rgba(192, 57, 43, 0.08); text-decoration: underline wavy #c0392b 1.5px; text-underline-offset: 4px }
+.hiss-spell-demo-halfspace { background-color: rgba(184, 107, 17, 0.1); text-decoration: underline wavy #b86b11 1.5px; text-underline-offset: 4px }
+.hiss-spell-demo-arabic { background-color: rgba(37, 99, 235, 0.08); text-decoration: underline wavy #2563eb 1.5px; text-underline-offset: 4px }
+.hiss-spell-demo-informal { background-color: rgba(47, 102, 83, 0.08); text-decoration: underline dotted #2f6653 1.5px; text-underline-offset: 4px }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-badge-error { background-color: rgba(248, 113, 113, 0.2); color: #fecaca }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-badge-halfspace { background-color: rgba(251, 191, 36, 0.2); color: #fde68a }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-badge-arabic { background-color: rgba(96, 165, 250, 0.2); color: #bfdbfe }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-badge-context { background-color: rgba(192, 132, 252, 0.2); color: #e9d5ff }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-badge-informal { background-color: rgba(110, 231, 183, 0.18); color: #a7f3d0 }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-fixed { background-color: rgba(110, 231, 183, 0.18); color: #a7f3d0 }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-demo-error { background-color: rgba(248, 113, 113, 0.16); text-decoration-color: #f87171 }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-demo-halfspace { background-color: rgba(251, 191, 36, 0.16); text-decoration-color: #fbbf24 }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-demo-arabic { background-color: rgba(96, 165, 250, 0.16); text-decoration-color: #60a5fa }
+:is([data-theme="night"], [data-theme="slate"]) .hiss-spell-demo-informal { background-color: rgba(110, 231, 183, 0.14); text-decoration-color: #6ee7b7 }
 
 @keyframes hiss-polish-fade {
   0% {
@@ -606,7 +1146,7 @@ mark.hiss-polish-mark {
   animation: hiss-polish-fade 3s ease forwards;
 }
 
-[data-theme="night"] mark.hiss-polish-mark {
+:is([data-theme="night"], [data-theme="slate"]) mark.hiss-polish-mark {
   background-color: rgba(223, 165, 78, 0.38);
   color: var(--ink);
 }

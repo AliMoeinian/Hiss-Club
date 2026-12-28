@@ -45,6 +45,11 @@
     field-sizing: content;
     margin: 14px 0 6px;
   }
+  & input[type='text']:not([dir='ltr']):placeholder-shown,
+  & textarea:placeholder-shown {
+    direction: rtl;
+    text-align: right;
+  }
   & input:focus,
   & textarea:focus {
     outline: 1px solid var(--accent);
@@ -96,15 +101,43 @@
   }
 }
 
+.proposal .proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.proposal .proposal-actions > button,
+.proposal .proposal-actions > .proposal-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  border-radius: 12px;
+  vertical-align: middle;
+}
+.proposal .proposal-actions > .proposal-upload:hover {
+  background: var(--surface-hover);
+}
 .proposal .proposal-upload {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 6px 10px;
+  line-height: 1.4;
   cursor: pointer;
   color: var(--accent);
   position: relative;
   font-weight: 600;
+  border-radius: 12px;
+  vertical-align: middle;
 }
 .proposal-upload input {
   position: absolute;
@@ -141,6 +174,50 @@
   gap: 6px;
   padding: 6px 0;
   border-radius: 12px;
+}
+
+/* Sync Proposal mode sections & textareas with chosen stationery paper style! */
+:is([data-paper="lined"], [data-paper="notebook"]) .proposal section > textarea {
+  line-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  background-color: var(--paper-sheet);
+  background-attachment: local;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 35px,
+    var(--paper-rule) 35px,
+    var(--paper-rule) 36px
+  );
+}
+[data-paper="notebook"] .proposal section > textarea {
+  padding-right: 2.2rem;
+  background-image:
+    linear-gradient(to left, transparent 0, transparent 1.45rem, var(--paper-margin) 1.45rem, var(--paper-margin) calc(1.45rem + 1.5px), transparent calc(1.45rem + 1.5px)),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 35px, var(--paper-rule) 35px, var(--paper-rule) 36px);
+}
+[data-paper="dotted"] .proposal section > textarea {
+  background-color: var(--paper-sheet);
+  background-attachment: local;
+  background-image: radial-gradient(var(--paper-dot) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  background-position: 11px 11px;
+}
+[data-paper="grid"] .proposal section > textarea {
+  background-color: var(--paper-sheet);
+  background-attachment: local;
+  background-image:
+    linear-gradient(to left, var(--paper-rule) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-rule) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+[data-paper="kraft"] .proposal section,
+[data-paper="kraft"] .proposal details {
+  background-color: var(--paper-sheet);
+  box-shadow: inset 0 0 42px -22px rgba(120, 88, 52, 0.18);
+  background-image: radial-gradient(rgba(120, 88, 52, 0.045) 1px, transparent 0);
+  background-size: 20px 20px;
 }
 .proposal .ref-row[data-over='true'] {
   background: var(--accent-soft);

@@ -1,4 +1,5 @@
-export type PaperTheme = 'cream' | 'sage' | 'paper' | 'night';
+export type PaperTheme = 'cream' | 'sepia' | 'sage' | 'sky' | 'blush' | 'paper' | 'night' | 'slate';
+export type PaperStyle = 'plain' | 'lined' | 'notebook' | 'dotted' | 'grid' | 'kraft';
 export type FocusScope = 'off' | 'paragraph' | 'sentence';
 export type DigitStyle = 'fa' | 'en' | 'keep';
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
@@ -81,6 +82,7 @@ export interface WritingDoc {
   nodes?: DocNode[];
   footnotes?: FootnoteEntry[];
   references?: ReferenceEntry[];
+  ignoredWords?: string[];
   pinned: boolean;
   wordGoal: number;
   createdAt: string;
@@ -90,6 +92,7 @@ export interface WritingDoc {
 
 export interface EditorSettings {
   theme: PaperTheme;
+  paperStyle?: PaperStyle;
   focusScope: FocusScope;
   typewriterMode: boolean;
   fontScale: FontScale;
@@ -97,6 +100,8 @@ export interface EditorSettings {
   measureWidth: MeasureWidth;
   showLineStats: boolean;
   digitStyle: DigitStyle;
+  spellcheck?: boolean;
+  spellcheckInformal?: boolean;
 }
 
 export interface PolishOptions {

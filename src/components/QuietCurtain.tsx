@@ -25,7 +25,9 @@ const INK_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
  */
 export const QuietCurtain: React.FC<QuietCurtainProps> = ({ request, onDone }) => {
   const reduced = useReducedMotion();
-  const [phase, setPhase] = useState<'closing' | 'hold' | 'opening'>('closing');
+  const [phase, setPhase] = useState<'closing' | 'hold' | 'opening'>(() =>
+    request?.mode === 'boot' ? 'hold' : 'closing',
+  );
 
   useEffect(() => {
     if (!request) return;

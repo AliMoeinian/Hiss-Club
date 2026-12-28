@@ -68,7 +68,7 @@ export function ProposalEditor({
       {label}
       <input
         name={key}
-        dir={ltr ? 'ltr' : 'auto'}
+        dir={ltr ? 'ltr' : 'rtl'}
         type="text"
         value={f[key] || ''}
         onChange={(e) => set(key, e.target.value)}
@@ -399,7 +399,7 @@ export function ProposalEditor({
                       <textarea
                         id={key}
                         rows={5}
-                        dir="auto"
+                        dir="rtl"
                         value={f[key] || ''}
                         onChange={(e) => set(key, e.target.value)}
                         placeholder="اینجا بنویسید…"
@@ -425,12 +425,17 @@ export function ProposalEditor({
                       )}
                     </>
                   )}
-                  <button onClick={() => insertNote(key)}>+ افزودن پاورقی</button>
-                  <ImagePicker label="افزودن شکل" upload={(file) => insertBlock(key, 'شکل', file)} />
-                  <button onClick={() => insertBlock(key, 'جدول')}>
-                    <Table2 size={16} />
-                    افزودن جدول
-                  </button>
+                  <div className="proposal-actions">
+                    <button type="button" onClick={() => insertNote(key)}>
+                      <Plus size={16} />
+                      افزودن پاورقی
+                    </button>
+                    <ImagePicker label="افزودن شکل" upload={(file) => insertBlock(key, 'شکل', file)} />
+                    <button type="button" onClick={() => insertBlock(key, 'جدول')}>
+                      <Table2 size={16} />
+                      افزودن جدول
+                    </button>
+                  </div>
                   {blocks.length > 0 && (
                     <p className="text-xs text-[var(--ink-muted)]">
                       برای جابه‌جایی، نشانۀ داخل دو کروشه را در متن به محل دلخواه منتقل کنید. شکل‌ها و

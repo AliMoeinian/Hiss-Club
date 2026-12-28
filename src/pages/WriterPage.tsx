@@ -1,4 +1,5 @@
 import { ProposalEditor } from '../components/ProposalEditor';
+import proposalForm from '../proposal.json';
 import { degrees } from '../types';
 import {boot,useLibrary} from '../lib/useLibrary'
 import type {Library} from '../lib/library'
@@ -34,9 +35,13 @@ import {
   Type,
   LogOut,
   ListTree,
+  SpellCheck2,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { RichBlockEditor, type RichBlockEditorHandle } from '../components/RichBlockEditor';
+import { SpellcheckPanel } from '../components/SpellcheckPanel';
+import { useSpellcheck, type SpellBlockInput } from '../lib/useSpellcheck';
+import { applyBatchSpellFixes, applySpellFix, barePersian, type SpellIssue } from '../lib/spellcheck';
 import { DocumentsDrawer } from '../components/DocumentsDrawer';
 import { ShareExportModal } from '../components/ShareExportModal';
 import { SettingsPopover } from '../components/SettingsPopover';
@@ -116,6 +121,18 @@ export function WriterPage(props:WriterPageProps){
   return state?<Workspace {...props} initial={state}/>:<p role="status">در حال خواندن نوشته‌ها…</p>
 }
 
+const EMPTY_WORDS: string[] = [];
+
+function buildProposalPatch(proposal: NonNullable<WritingDoc['proposal']>, fields: Record<string, string>) {
+  return {
+    proposal: { ...proposal, fields },
+    title: fields.title?.trim() || 'پروپوزال ' + degrees[proposal.degree],
+    content: Array.from({ length: proposal.degree === 'bachelor' ? 5 : 10 }, (_, i) => fields['answer' + i])
+      .filter(Boolean)
+      .join('\n'),
+  };
+}
+
 const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   initial,
   profile,
@@ -135,6 +152,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [spellOpen, setSpellOpen] = useState(false);
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [footnoteModalOpen, setFootnoteModalOpen] = useState(false);
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
@@ -149,7 +167,17 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   const quietTimerRef = useRef<number | null>(null);
   const [toast, setToast] = useState<{
     msg: string;
-    undo?: { id:string; expected:string; expectedTitle:string; title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] };
+    undo?: {
+      id: string;
+      expected: string;
+      expectedTitle: string;
+      title: string;
+      nodes: DocNode[];
+      footnotes: FootnoteEntry[];
+      references: ReferenceEntry[];
+      proposalFields?: Record<string, string>;
+      expectedProposal?: string;
+    };
     restoreDoc?: WritingDoc;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -188,11 +216,76 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
   const proposal = activeDoc.proposal;
   const docMode: DocMode = activeDoc.docMode || 'note';
+  const ignoredWords = activeDoc.ignoredWords || EMPTY_WORDS;
+  const spellBlocks = useMemo<SpellBlockInput[]>(() => {
+    if (!settings.spellcheck || previewMode) return [];
+    if (proposal) {
+      const f = proposal.fields;
+      const isB = proposal.degree === 'bachelor';
+      const qs = isB ? proposalForm.b : proposalForm.g;
+      const list: SpellBlockInput[] = [];
+      const addField = (id: string, label: string) => {
+        const val = f[id];
+        if (val && val.trim()) list.push({ id, text: val, label });
+      };
+      addField('title', 'عنوان فارسی');
+      addField('faculty', 'دانشکده');
+      if (!isB) addField('field', 'رشته');
+      addField('major', 'گرایش');
+      if (isB) {
+        addField('opinion', 'نظر استادان راهنما');
+        addField('conditions', 'شرایط یا دلایل');
+      }
+      const refIdx = qs.length - 1;
+      qs.forEach((q, i) => {
+        if (!isB && i === 8) return; // timetable matrix
+        if (i === refIdx) return; // bibliography entries contain author surnames/publishers
+        const shortLabel = q.replace(/^[0-9۰-۹]+ـ\s*/, '').replace(/:$/, '').slice(0, 32);
+        addField('answer' + i, shortLabel);
+      });
+      Object.keys(f)
+        .filter((k) => /^caption\d+$/.test(k))
+        .forEach((k) => addField(k, `عنوان/زیرنویس ${toPersianDigits(k.slice(7))}`));
+      Object.keys(f)
+        .filter((k) => /^fn\d+$/.test(k))
+        .forEach((k) => addField(k, `پاورقی [^${k.slice(2)}]`));
+      return list;
+    }
+    const list: SpellBlockInput[] = [];
+    if (activeDoc.title.trim()) {
+      list.push({ id: '__title__', text: activeDoc.title, label: 'عنوان نوشته' });
+    }
+    for (const n of activeStructure.nodes) {
+      if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote') {
+        const label =
+          n.type === 'heading' ? 'تیتر بخش' : n.type === 'blockquote' ? 'نقل‌قول' : 'متن';
+        list.push({ id: n.id, text: n.text, label });
+      }
+    }
+    return list;
+  }, [settings.spellcheck, previewMode, proposal, activeDoc.title, activeStructure.nodes]);
+
+  const spell = useSpellcheck(
+    Boolean(settings.spellcheck && !previewMode),
+    spellBlocks,
+    Boolean(settings.spellcheckInformal),
+    ignoredWords,
+  );
 
   const showToast = useCallback(
     (
       msg: string,
-      undo?: { id:string; expected:string; expectedTitle:string; title: string; nodes: DocNode[]; footnotes: FootnoteEntry[]; references: ReferenceEntry[] },
+      undo?: {
+        id: string;
+        expected: string;
+        expectedTitle: string;
+        title: string;
+        nodes: DocNode[];
+        footnotes: FootnoteEntry[];
+        references: ReferenceEntry[];
+        proposalFields?: Record<string, string>;
+        expectedProposal?: string;
+      },
       restoreDoc?: WritingDoc,
     ) => {
       setToast({ msg, undo, restoreDoc });
@@ -204,6 +297,8 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.setAttribute('data-paper', settings.paperStyle || 'plain');
+    document.documentElement.setAttribute('data-font-scale', settings.fontScale);
     document.documentElement.style.setProperty(
       '--editor-font',
       getFontOption(settings.fontFamily).cssFamily,
@@ -729,6 +824,11 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         return;
       }
       const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setSpellOpen((v) => !v);
+        return;
+      }
       if(proposal && !(mod && e.shiftKey && e.key.toLowerCase()==='e')) return;
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -793,7 +893,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
   const currentFontLabel = getFontOption(settings.fontFamily).labelFa;
 
   return (
-    <div id="workspace" data-doc={activeDoc.id} inert={library.busy} className="paper-grain relative min-h-screen flex flex-col">
+    <div id="workspace" data-doc={activeDoc.id} inert={library.busy} className="paper-grain relative min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)] transition-colors duration-300">
       {library.busy && <div className="fixed inset-0 z-[100] bg-black/20 grid place-items-center"><span className="p-4 rounded-xl bg-[var(--bg)]">لطفاً صبر کنید…</span></div>}
       {(library.error||library.notice||settingsError)&&<div role="alert" className="no-print sticky top-0 z-[99] p-3 bg-[var(--ink)] text-[var(--bg)] text-sm flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span>{library.error || library.notice || 'ذخیره تنظیمات یا شناسه سند فعال انجام نشد.'}</span>
@@ -814,20 +914,20 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
       {/* Whisper Top Bar — ALWAYS clean & zero-overflow across 390px / 768px / 862px / Desktop! */}
       <header
-        className={`no-print sticky top-0 z-30 h-14 px-3 sm:px-6 flex items-center justify-between gap-2 transition-opacity duration-500 ${
+        className={`no-print sticky top-0 z-30 h-14 px-2 sm:px-6 flex items-center justify-between gap-1 sm:gap-2 transition-opacity duration-500 ${
           isChromeDimmed ? 'opacity-20 hover:opacity-100' : 'opacity-100'
         }`}
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg) 96%, transparent)',
         }}
       >
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0 min-w-0">
           <button
             onClick={() => setDrawerOpen(true)}
             title="نوشته‌های من (Ctrl+Shift+E)"
-            className="p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
           >
-            <PanelRight className="w-[18px] h-[18px]" />
+            <PanelRight className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
           </button>
           <BrandLogo size="sm" />
 
@@ -868,25 +968,44 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           </button>
         </div>
 
-        {/* Always-visible compact utility cluster: Polish, Preview, Export, Fullscreen(lg), Settings, Account */}
-        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {/* Always-visible compact utility cluster: Spellcheck, Polish, Preview, Export, Fullscreen(lg), Settings, Account */}
+        <div className="flex items-center gap-0 sm:gap-1 shrink-0">
+          <button
+            onClick={() => setSpellOpen(true)}
+            title="غلط‌یاب هوشمند محلی (Ctrl+Shift+S)"
+            aria-label="غلط‌یاب هوشمند محلی"
+            className={`relative inline-flex items-center gap-1 rounded-xl p-1.5 sm:px-2 sm:py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+              settings.spellcheck
+                ? 'bg-[var(--accent-soft)] text-[var(--ink)]'
+                : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+            }`}
+          >
+            <SpellCheck2 className="w-[16px] h-[16px] text-[var(--accent)]" />
+            <span className="hidden lg:inline">غلط‌یاب</span>
+            {settings.spellcheck && spell.issues.length > 0 && (
+              <span className="persian-nums absolute -top-0.5 -left-0.5 lg:static rounded-full bg-[#c0392b] text-white text-[9px] leading-none px-1 py-0.5 lg:px-1.5 font-bold">
+                {toPersianDigits(spell.issues.length)}
+              </span>
+            )}
+          </button>
+
           {!proposal && <>
           <button
             onClick={handlePolish}
             title="اصلاح هوشمند فارسی (Ctrl+Shift+P)"
-            className="relative inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="relative inline-flex items-center gap-1 rounded-xl p-1.5 sm:px-2 sm:py-1.5 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
             <Sparkles className="w-[16px] h-[16px] text-[var(--accent)]" />
             <span className="hidden lg:inline">اصلاح</span>
             {quickIssues > 0 && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] absolute top-1.5 right-1.5" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] absolute top-1 right-1" />
             )}
           </button>
 
           <button
             onClick={() => setPreviewMode((v) => !v)}
             title={previewMode ? 'بازگشت به ویرایش (Ctrl+Enter)' : 'پیش‌نمایش خواندن و چاپ (Ctrl+Enter)'}
-            className={`p-2 rounded-xl transition-all cursor-pointer ${
+            className={`p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer ${
               previewMode
                 ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
@@ -898,7 +1017,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           <button
             onClick={() => setShareOpen(true)}
             title="خروجی Word و PDF"
-            className="p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
             <Share2 className="w-[16px] h-[16px]" />
           </button>
@@ -915,7 +1034,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           <button
             onClick={() => setSettingsOpen((v) => !v)}
             title="فونت، رنگ کاغذ و تنظیمات"
-            className="p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-[16px] h-[16px]" />
           </button>
@@ -924,7 +1043,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             onClick={() => setAccountOpen(true)}
             title={`حساب محلی: ${profile.name}`}
             aria-label={`حساب محلی: ${profile.name}`}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-1.5 sm:px-2.5 sm:py-1.5 text-[11px] font-bold text-[var(--ink)] transition-colors cursor-pointer shrink-0 mr-0.5"
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-1.5 sm:px-2.5 sm:py-1.5 text-[11px] font-bold text-[var(--ink)] transition-colors cursor-pointer shrink-0 sm:mr-0.5"
           >
             <User className="w-3.5 h-3.5 text-[var(--accent)]" />
             <span className="hidden md:inline max-w-[78px] truncate">{profile.name}</span>
@@ -975,18 +1094,34 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
             className="no-print fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] flex items-center gap-3 rounded-2xl sm:rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--ink)] shadow-lg"
           >
             <span className="truncate">{toast.msg}</span>
-            {toast.undo && toast.undo.id===activeDoc.id && toast.undo.expected===activeDoc.content && toast.undo.expectedTitle===activeDoc.title && (
+            {toast.undo &&
+              toast.undo.id === activeDoc.id &&
+              (toast.undo.proposalFields
+                ? toast.undo.expectedProposal === JSON.stringify(activeDoc.proposal?.fields ?? {})
+                : toast.undo.expected === activeDoc.content && toast.undo.expectedTitle === activeDoc.title) && (
               <button
                 onClick={() => {
                   const u = toast.undo!;
-                  const md = docStructureToMarkdown(u.nodes, u.footnotes, u.references);
-                  setDocs((prev) =>
-                    prev.map((d) =>
-                      d.id === u.id && d.content===u.expected && d.title===u.expectedTitle
-                        ? { ...d, title: u.title, nodes: u.nodes, footnotes: u.footnotes, references: u.references, content: md }
-                        : d,
-                    ),
-                  );
+                  if (u.proposalFields) {
+                    setDocs((prev) =>
+                      prev.map((d) =>
+                        d.id === u.id &&
+                        d.proposal &&
+                        JSON.stringify(d.proposal.fields) === u.expectedProposal
+                          ? { ...d, ...buildProposalPatch(d.proposal, u.proposalFields!), updatedAt: new Date().toISOString() }
+                          : d,
+                      ),
+                    );
+                  } else {
+                    const md = docStructureToMarkdown(u.nodes, u.footnotes, u.references);
+                    setDocs((prev) =>
+                      prev.map((d) =>
+                        d.id === u.id && d.content === u.expected && d.title === u.expectedTitle
+                          ? { ...d, title: u.title, nodes: u.nodes, footnotes: u.footnotes, references: u.references, content: md }
+                          : d,
+                      ),
+                    );
+                  }
                   setPolishHighlights(null);
                   setToast(null);
                 }}
@@ -1017,15 +1152,10 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
       {/* Main Visual Writing Sheet — extra bottom breathing room so floating dock NEVER covers content */}
       {proposal ? <ProposalEditor key={'proposal-'+activeDoc.id} proposal={proposal}
         onCreate={handleCreateDoc}
-        onChange={fields => updateActiveMeta({
-          proposal: { ...proposal, fields },
-          title: fields.title?.trim() || 'پروپوزال ' + degrees[proposal.degree],
-          content: Array.from({length:proposal.degree==='bachelor'?5:10},(_,i)=>fields['answer'+i])
-            .filter(Boolean).join('\n'),
-        })} /> : <main className="relative z-10 flex-1 w-full px-5 sm:px-8 pt-8 sm:pt-14 pb-24">
+        onChange={fields => updateActiveMeta(buildProposalPatch(proposal, fields))} /> : <main className="relative z-10 flex-1 w-full px-5 sm:px-8 pt-8 sm:pt-14 pb-24">
         <div
           dir="rtl"
-          className={`print-sheet mx-auto text-right transition-all duration-300 ${MEASURE_CLASS[settings.measureWidth]}`}
+          className={`print-sheet hiss-paper-sheet mx-auto text-right transition-all duration-300 ${MEASURE_CLASS[settings.measureWidth]}`}
         >
           {previewMode ? (
             <>
@@ -1064,7 +1194,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                   transition: 'opacity 0.28s ease, background-color 0.5s ease',
                   backgroundColor: polishTitleFlash ? 'rgba(245, 184, 65, 0.35)' : 'transparent',
                 }}
-                aria-label="عنوان نوشته" placeholder="عنوان..."
+                aria-label="عنوان نوشته" id="hiss-doc-title" placeholder="عنوان..."
                 className="font-editor w-full rounded-xl bg-transparent outline-none text-right text-2xl sm:text-[32px] font-bold leading-snug text-[var(--ink)] placeholder:text-[var(--ink-faint)] mb-6"
               />
 
@@ -1080,6 +1210,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
                 typewriterMode={settings.typewriterMode}
                 fontScale={settings.fontScale}
                 polishHighlights={polishHighlights}
+                spellIssues={settings.spellcheck ? spell.issues : undefined}
                 onChange={(n, f, r) => {
                   if (polishHighlights) setPolishHighlights(null);
                   updateStructure(n, f, r);
@@ -1511,6 +1642,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
           copy.nodes = orig.nodes ? JSON.parse(JSON.stringify(orig.nodes)) : undefined;
           copy.footnotes = orig.footnotes ? JSON.parse(JSON.stringify(orig.footnotes)) : undefined;
           copy.references = orig.references ? JSON.parse(JSON.stringify(orig.references)) : undefined;
+          copy.ignoredWords = orig.ignoredWords ? [...orig.ignoredWords] : undefined;
           setDocs((prev) => [copy, ...prev]);
           setActiveId(copy.id);
           showToast('کپی ساخته شد.');
@@ -1565,6 +1697,221 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         fontFamily={settings.fontFamily}
         onPrintPdf={handlePrintPdf}
         onNotify={(msg) => showToast(msg)}
+      />
+
+      <SpellcheckPanel
+        open={spellOpen}
+        onClose={() => setSpellOpen(false)}
+        enabled={Boolean(settings.spellcheck)}
+        informalMode={Boolean(settings.spellcheckInformal)}
+        modeLabel={proposal ? 'پروپوزال دانشگاه اصفهان' : docMode === 'article' ? 'نوشتن مقاله' : 'نوشتن متن'}
+        onToggleEnabled={(next) => updateSettings({ spellcheck: next })}
+        onToggleInformal={(next) => updateSettings({ spellcheckInformal: next })}
+        issues={spell.issues}
+        loading={spell.loading}
+        error={spell.error}
+        ignoredWords={ignoredWords}
+        onApplyFix={(issue: SpellIssue, replacement: string) => {
+          if (proposal) {
+            const prevFields = proposal.fields;
+            const prevVal = prevFields[issue.blockId] || '';
+            const nextVal = applySpellFix(prevVal, issue, replacement);
+            if (nextVal === prevVal) return;
+            const nextFields = { ...prevFields, [issue.blockId]: nextVal };
+            library.checkpoints.current.push(activeDoc);
+            setDocs((prev) =>
+              prev.map((d) =>
+                d.id === activeDoc.id && d.proposal
+                  ? { ...d, ...buildProposalPatch(d.proposal, nextFields), updatedAt: new Date().toISOString() }
+                  : d,
+              ),
+            );
+            showToast(`«${issue.word}» ← «${replacement}»`, {
+              id: activeDoc.id,
+              expected: activeDoc.content,
+              expectedTitle: activeDoc.title,
+              title: activeDoc.title,
+              nodes: activeStructure.nodes,
+              footnotes: activeStructure.footnotes,
+              references: activeStructure.references,
+              proposalFields: prevFields,
+              expectedProposal: JSON.stringify(nextFields),
+            });
+            return;
+          }
+          const prevNodes = activeStructure.nodes;
+          const prevFootnotes = activeStructure.footnotes;
+          const prevRefs = activeStructure.references;
+          const prevTitle = activeDoc.title;
+          const prevContent = activeDoc.content;
+          if (issue.blockId === '__title__') {
+            const nextTitle = applySpellFix(prevTitle, issue, replacement);
+            if (nextTitle === prevTitle) return;
+            library.checkpoints.current.push(activeDoc);
+            updateActiveMeta({ title: nextTitle });
+            showToast(`«${issue.word}» ← «${replacement}»`, {
+              id: activeDoc.id,
+              expected: prevContent,
+              expectedTitle: nextTitle,
+              title: prevTitle,
+              nodes: prevNodes,
+              footnotes: prevFootnotes,
+              references: prevRefs,
+            });
+            return;
+          }
+          const nextNodes = prevNodes.map((n) => {
+            if (n.id !== issue.blockId) return n;
+            if (n.type !== 'paragraph' && n.type !== 'heading' && n.type !== 'blockquote') return n;
+            return { ...n, text: applySpellFix(n.text, issue, replacement) };
+          });
+          const nextContent = docStructureToMarkdown(nextNodes, prevFootnotes, prevRefs);
+          if (nextContent === prevContent) return;
+          library.checkpoints.current.push(activeDoc);
+          updateStructure(nextNodes, prevFootnotes, prevRefs);
+          showToast(`«${issue.word}» ← «${replacement}»`, {
+            id: activeDoc.id,
+            expected: nextContent,
+            expectedTitle: prevTitle,
+            title: prevTitle,
+            nodes: prevNodes,
+            footnotes: prevFootnotes,
+            references: prevRefs,
+          });
+        }}
+        onApplyAllSafe={() => {
+          const byBlock = new Map<string, SpellIssue[]>();
+          for (const it of spell.issues) {
+            const arr = byBlock.get(it.blockId) || [];
+            arr.push(it);
+            byBlock.set(it.blockId, arr);
+          }
+          if (proposal) {
+            const prevFields = proposal.fields;
+            const nextFields = { ...prevFields };
+            let total = 0;
+            for (const [key, list] of byBlock.entries()) {
+              const res = applyBatchSpellFixes(nextFields[key] || '', list);
+              if (res.applied > 0) {
+                nextFields[key] = res.text;
+                total += res.applied;
+              }
+            }
+            if (total === 0) return;
+            library.checkpoints.current.push(activeDoc);
+            setDocs((prev) =>
+              prev.map((d) =>
+                d.id === activeDoc.id && d.proposal
+                  ? { ...d, ...buildProposalPatch(d.proposal, nextFields), updatedAt: new Date().toISOString() }
+                  : d,
+              ),
+            );
+            showToast(`${toPersianDigits(total)} مورد اصلاح شد.`, {
+              id: activeDoc.id,
+              expected: activeDoc.content,
+              expectedTitle: activeDoc.title,
+              title: activeDoc.title,
+              nodes: activeStructure.nodes,
+              footnotes: activeStructure.footnotes,
+              references: activeStructure.references,
+              proposalFields: prevFields,
+              expectedProposal: JSON.stringify(nextFields),
+            });
+            return;
+          }
+          const prevNodes = activeStructure.nodes;
+          const prevFootnotes = activeStructure.footnotes;
+          const prevRefs = activeStructure.references;
+          const prevTitle = activeDoc.title;
+          let nextTitle = prevTitle;
+          let total = 0;
+          const titleList = byBlock.get('__title__');
+          if (titleList) {
+            const res = applyBatchSpellFixes(prevTitle, titleList);
+            nextTitle = res.text;
+            total += res.applied;
+          }
+          const nextNodes = prevNodes.map((n) => {
+            if (n.type !== 'paragraph' && n.type !== 'heading' && n.type !== 'blockquote') return n;
+            const list = byBlock.get(n.id);
+            if (!list) return n;
+            const res = applyBatchSpellFixes(n.text, list);
+            total += res.applied;
+            return res.applied > 0 ? { ...n, text: res.text } : n;
+          });
+          if (total === 0) return;
+          const nextContent = docStructureToMarkdown(nextNodes, prevFootnotes, prevRefs);
+          library.checkpoints.current.push(activeDoc);
+          setDocs((prev) =>
+            prev.map((d) =>
+              d.id === activeDoc.id
+                ? { ...d, title: nextTitle, nodes: nextNodes, footnotes: prevFootnotes, references: prevRefs, content: nextContent, updatedAt: new Date().toISOString() }
+                : d,
+            ),
+          );
+          showToast(`${toPersianDigits(total)} مورد اصلاح شد.`, {
+            id: activeDoc.id,
+            expected: nextContent,
+            expectedTitle: nextTitle,
+            title: prevTitle,
+            nodes: prevNodes,
+            footnotes: prevFootnotes,
+            references: prevRefs,
+          });
+        }}
+        onJumpToIssue={(issue: SpellIssue) => {
+          setSpellOpen(false);
+          window.setTimeout(() => {
+            if (proposal) {
+              const target =
+                (document.getElementById(issue.blockId) as HTMLElement | null) ||
+                (document.querySelector(`main.proposal [name="${issue.blockId}"]`) as HTMLElement | null);
+              if (target) {
+                const details = target.closest('details');
+                if (details) details.open = true;
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                target.focus({ preventScroll: true });
+                if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+                  try {
+                    if (target.value.slice(issue.start, issue.end) === issue.word) {
+                      target.setSelectionRange(issue.start, issue.end);
+                    }
+                  } catch {
+                    /* ignore non-text input */
+                  }
+                }
+              }
+            } else if (issue.blockId === '__title__') {
+              const el = document.getElementById('hiss-doc-title') as HTMLInputElement | null;
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.focus({ preventScroll: true });
+                try {
+                  if (el.value.slice(issue.start, issue.end) === issue.word) {
+                    el.setSelectionRange(issue.start, issue.end);
+                  }
+                } catch {
+                  /* ignore */
+                }
+              }
+            } else {
+              editorHandleRef.current?.focusNodeById(issue.blockId);
+            }
+          }, 120);
+        }}
+        onIgnoreWord={(word: string) => {
+          const norm = barePersian(word.trim());
+          if (!norm || ignoredWords.includes(norm)) return;
+          updateActiveMeta({ ignoredWords: [...ignoredWords, norm] });
+          showToast(`«${word}» برای این سند نادیده گرفته شد.`);
+        }}
+        onRemoveIgnoredWord={(word: string) => {
+          updateActiveMeta({ ignoredWords: ignoredWords.filter((w) => w !== word) });
+        }}
+        onClearIgnored={() => {
+          updateActiveMeta({ ignoredWords: [] });
+          showToast('لیست واژه‌های نادیده‌گرفته‌شده پاک شد.');
+        }}
       />
 
       <SettingsPopover

@@ -16,6 +16,126 @@ function shouldPlayBootCurtain(): boolean {
   return p === '/' || p === '/welcome' || p === '/welcome/';
 }
 
+const PUBLIC_NAV_LABELS: Record<string, string> = {
+  help: 'راهنما',
+  proposal: 'راهنمای پروپوزال',
+  privacy: 'حریم خصوصی',
+  terms: 'شرایط استفاده',
+  contact: 'تماس',
+  about: 'درباره ما',
+  faq: 'پرسش‌های متداول',
+};
+
+function PublicDocLayout({
+  slug,
+  title,
+  paragraphs,
+}: {
+  slug: string;
+  title: string;
+  paragraphs: string[];
+}) {
+  const toFa = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+  const eyebrow = PUBLIC_NAV_LABELS[slug] || (slug === '404' ? 'خطای ۴۰۴' : 'هیس‌کلاب');
+  return (
+    <div className="hiss-doc-page paper-grain" dir="rtl">
+      <header className="hiss-doc-header">
+        <a className="hiss-doc-brand" href="/">
+          <span className="hiss-doc-brand-mark">
+            هیس<span>!</span>
+          </span>
+          <span className="hiss-doc-brand-tag">در سکوت بنویس</span>
+        </a>
+        <a className="hiss-doc-back-btn" href="/">
+          بازگشت به هیس!
+        </a>
+      </header>
+      <main className="hiss-doc-main">
+        <section className="hiss-doc-card">
+          <span className="hiss-doc-eyebrow">{eyebrow}</span>
+          <h1 className="hiss-doc-title">{title}</h1>
+          {slug === 'faq' ? (
+            <div className="hiss-doc-faq-list">
+              {paragraphs.map((line) => {
+                const idx = line.indexOf('؟');
+                if (idx > 0) {
+                  return (
+                    <article className="hiss-doc-faq" key={line}>
+                      <h2 className="hiss-doc-faq-q">{line.slice(0, idx + 1).trim()}</h2>
+                      <p className="hiss-doc-faq-a">{line.slice(idx + 1).trim()}</p>
+                    </article>
+                  );
+                }
+                return (
+                  <article className="hiss-doc-faq" key={line}>
+                    <p className="hiss-doc-faq-a">{line}</p>
+                  </article>
+                );
+              })}
+            </div>
+          ) : slug === 'help' || slug === 'proposal' ? (
+            <div className="hiss-doc-prose">
+              {paragraphs.map((line, i) => (
+                <div className="hiss-doc-step" key={line}>
+                  <span className="hiss-doc-step-num" aria-hidden="true">
+                    {toFa(i + 1)}
+                  </span>
+                  <p className="hiss-doc-step-text">{line}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="hiss-doc-prose">
+              {paragraphs.map((line) => (
+                <p className="hiss-doc-para" key={line}>
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+          {slug === 'contact' && (
+            <div className="hiss-doc-cta-wrap">
+              <a
+                className="hiss-doc-cta"
+                href="https://alimoeinian.top"
+                target="_blank"
+                rel="noreferrer"
+              >
+                alimoeinian.top ↗
+              </a>
+            </div>
+          )}
+          {slug === '404' && (
+            <div className="hiss-doc-cta-wrap">
+              <a className="hiss-doc-back-btn" href="/">
+                رفتن به صفحه اصلی
+              </a>
+            </div>
+          )}
+        </section>
+        <nav className="hiss-doc-nav" aria-label="صفحه‌های راهنما">
+          {Object.keys(pages).map((key) => (
+            <a
+              key={key}
+              className="hiss-doc-pill"
+              href={`/${key}/`}
+              aria-current={key === slug ? 'page' : undefined}
+            >
+              {PUBLIC_NAV_LABELS[key] || key}
+            </a>
+          ))}
+        </nav>
+      </main>
+      <footer className="hiss-doc-footer">
+        ساخته‌شده با عشق برای همه کسانی که دوست دارن بنویسند. ·{' '}
+        <a href="https://alimoeinian.top" target="_blank" rel="noreferrer">
+          alimoeinian.top
+        </a>
+      </footer>
+    </div>
+  );
+}
+
 function AppRoutes() {
   const [profile, setProfile] = useState<LocalProfile | null>(() => loadProfile());
   const navigate = useNavigate();
@@ -108,32 +228,19 @@ function AppRoutes() {
           <Route
             key={path}
             path={'/' + path}
-            element={
-              <main className="max-w-2xl mx-auto py-16 px-6 leading-9">
-                <h1 className="text-3xl">{title}</h1>
-                {paragraphs.map((t) => (
-                  <p className="my-5" key={t}>
-                    {t}
-                  </p>
-                ))}
-                {path === 'contact' && (
-                  <a href="https://alimoeinian.top" rel="noreferrer">
-                    alimoeinian.top
-                  </a>
-                )}
-                <p>
-                  <a href="/">بازگشت به هیس‌کلاب</a>
-                </p>
-              </main>
-            }
+            element={<PublicDocLayout slug={path} title={title} paragraphs={paragraphs} />}
           />
         ))}
         <Route
           path="*"
           element={
-            <main className="p-10">
-              این صفحه در دسترس نیست. <a href="/">هیس‌کلاب</a>
-            </main>
+            <PublicDocLayout
+              slug="404"
+              title="صفحه پیدا نشد"
+              paragraphs={[
+                'نشانی واردشده در دسترس نیست یا جابه‌جا شده است. می‌توانید به صفحه اصلی هیس‌کلاب برگردید.',
+              ]}
+            />
           }
         />
       </Routes>

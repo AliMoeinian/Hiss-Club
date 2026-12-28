@@ -15,6 +15,8 @@ import {
   Table2,
   BookMarked,
   Check,
+  SpellCheck2,
+  RotateCcw,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { PERSIAN_FONTS } from '../lib/fonts';
@@ -196,7 +198,7 @@ const PolishDemo: React.FC = React.memo(() => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.3 }}
-              className="text-sm sm:text-[15.5px] leading-9 text-[var(--ink)]"
+              className="text-sm sm:text-[15px] leading-9 text-[var(--ink)]"
             >
               <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">لطفاً</mark>{' '}
               دقت کنید که{' '}
@@ -212,7 +214,7 @@ const PolishDemo: React.FC = React.memo(() => {
                 واقعاً
               </mark>{' '}
               خواناتر{' '}
-              <mark className="bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
+              <mark className="whitespace-nowrap bg-[var(--accent-soft)] text-[var(--ink)] rounded px-1">
                 می‌شوند…
               </mark>
             </motion.p>
@@ -223,9 +225,10 @@ const PolishDemo: React.FC = React.memo(() => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.3 }}
-              className="text-sm sm:text-[15.5px] leading-9 text-[var(--ink-muted)]"
+              className="text-sm sm:text-[15px] leading-9 text-[var(--ink-muted)]"
             >
-              لطفا دقت کنید که "برنامه نویسی" و کتاب ها در این متن واقعا خواناتر می شوند ...
+              لطفا دقت کنید که "برنامه نویسی" و کتاب ها در این متن واقعا خواناتر{' '}
+              <span className="whitespace-nowrap">می شوند ...</span>
             </motion.p>
           )}
         </AnimatePresence>
@@ -460,6 +463,208 @@ const TableShowcaseCard: React.FC = React.memo(() => {
 TableShowcaseCard.displayName = 'TableShowcaseCard';
 
 /* ============================================================================
+   Live Interactive Demo 4: Smart Local Persian Spellchecker (v0.7.0)
+   ============================================================================ */
+const SpellcheckDemo: React.FC = React.memo(() => {
+  const [informalOn, setInformalOn] = useState(true);
+  const [fixed, setFixed] = useState(false);
+
+  const chip = (
+    wrong: string,
+    right: string,
+    cls: string,
+    label: string,
+    active = true,
+  ) => {
+    if (fixed && active) {
+      return (
+        <span className="hiss-spell-fixed inline-block rounded-md px-1 font-semibold transition-colors">
+          {right}
+        </span>
+      );
+    }
+    if (!active) return <span>{wrong}</span>;
+    return (
+      <span
+        title={`${label}: ${right}`}
+        className={`inline-block rounded px-0.5 cursor-help ${cls}`}
+      >
+        {wrong}
+      </span>
+    );
+  };
+
+  return (
+    <div className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="inline-flex items-center gap-2">
+          <SpellCheck2 className="w-4 h-4 text-[var(--accent)]" />
+          <span className="text-xs sm:text-sm font-bold text-[var(--ink)]">
+            غلط‌یاب هوشمند محلی
+          </span>
+          <span className="rounded-full bg-[var(--accent-soft)] text-[var(--accent)] px-2 py-0.5 text-[10px] font-bold">
+            کاملاً آفلاین
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-[10.5px] font-medium text-[var(--ink)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={informalOn}
+              onChange={(e) => {
+                setInformalOn(e.target.checked);
+                setFixed(false);
+              }}
+              className="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer"
+            />
+            <span>تشخیص محاوره</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => setFixed((f) => !f)}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] text-[var(--bg)] px-3 py-1 text-[10.5px] font-bold hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            {fixed ? <RotateCcw className="w-3 h-3" /> : <Check className="w-3 h-3" />}
+            <span>{fixed ? 'بازنشانی نمونه' : 'اصلاح همه'}</span>
+          </button>
+        </div>
+      </div>
+
+      <p className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-4 text-sm sm:text-base leading-[2.2] text-[var(--ink)] text-center">
+        دیروز کتاب را روی میز{' '}
+        {chip('گزاشتم', 'گذاشتم', 'hiss-spell-demo-error', 'غلط املایی')}. الان{' '}
+        {chip('میخام', 'می‌خواهم', 'hiss-spell-demo-informal', 'محاوره‌ای', informalOn)}{' '}
+        {chip('حزور', 'حضور', 'hiss-spell-demo-error', 'خطای هم‌آوا')} پیدا کنم تا{' '}
+        {chip('اين', 'این', 'hiss-spell-demo-arabic', 'نویسه عربی')}{' '}
+        {chip('کتاب ها', 'کتاب‌ها', 'hiss-spell-demo-halfspace', 'نیم‌فاصله')} را بخوانم.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--ink-muted)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hiss-spell-badge-error rounded-full px-2 py-0.5 font-bold">املایی و هم‌آوا</span>
+          <span className="hiss-spell-badge-halfspace rounded-full px-2 py-0.5 font-bold">نیم‌فاصله</span>
+          <span className="hiss-spell-badge-arabic rounded-full px-2 py-0.5 font-bold">نویسه عربی</span>
+          <span className="hiss-spell-badge-informal rounded-full px-2 py-0.5 font-bold">محاوره (اختیاری)</span>
+        </div>
+        <span className="leading-5">
+          فعال در <strong>متن، مقاله و پروپوزال</strong> روی هر ۹ فونت · مبتنی بر{' '}
+          <a href="https://github.com/mallahyari/ghalatyab" target="_blank" rel="noreferrer" className="underline">
+            Ghalatyab
+          </a>{' '}
+          و{' '}
+          <a href="https://github.com/roshan-research/hazm" target="_blank" rel="noreferrer" className="underline">
+            Hazm
+          </a>
+        </span>
+      </div>
+    </div>
+  );
+});
+SpellcheckDemo.displayName = 'SpellcheckDemo';
+
+/* ============================================================================
+   Live Interactive Demo 5: Focus Mode & Typewriter Mini Card
+   ============================================================================ */
+const FOCUS_LINES = [
+  'وقتی روی یک فکر کار می‌کنی، بقیه صفحه آرام محو می‌شود.',
+  'فقط همین جمله فعال روشن می‌ماند تا تمرکزت نشکند.',
+  'خط نوشتن هم همیشه در میانه صفحه ثابت می‌ماند.',
+];
+
+const FocusModeDemo: React.FC = React.memo(() => {
+  const [focusActive, setFocusActive] = useState(true);
+  const [activeIdx, setActiveIdx] = useState(1);
+
+  useEffect(() => {
+    if (!focusActive) return;
+    const id = window.setInterval(() => {
+      setActiveIdx((i) => (i + 1) % FOCUS_LINES.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [focusActive]);
+
+  return (
+    <motion.div
+      whileHover={{ y: -3 }}
+      className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm flex flex-col justify-between gap-4"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+            <Focus className="w-3.5 h-3.5 text-[var(--accent)]" />
+            حالت سکون و ماشین‌تحریر
+          </div>
+          <button
+            type="button"
+            onClick={() => setFocusActive((v) => !v)}
+            className={`text-[10px] font-bold rounded-full px-2.5 py-0.5 cursor-pointer transition-colors ${
+              focusActive
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            {focusActive ? 'روشن' : 'خاموش'}
+          </button>
+        </div>
+
+        <div className="space-y-1.5 text-xs leading-6">
+          {FOCUS_LINES.map((line, i) => {
+            const isActive = focusActive && i === activeIdx;
+            const isDim = focusActive && i !== activeIdx;
+            return (
+              <button
+                key={i}
+                type="button"
+                onClick={() => {
+                  setFocusActive(true);
+                  setActiveIdx(i);
+                }}
+                className={`w-full text-right rounded-xl px-2.5 py-1.5 transition-all duration-300 cursor-pointer ${
+                  isActive
+                    ? 'bg-[var(--accent-soft)] text-[var(--ink)] font-semibold opacity-100'
+                    : isDim
+                    ? 'text-[var(--ink)] opacity-25 hover:opacity-60'
+                    : 'text-[var(--ink)] opacity-85 hover:bg-[var(--surface-subtle)]'
+                }`}
+              >
+                {line}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Live Status Notification Strip */}
+      <div
+        role="status"
+        className={`flex items-center gap-2 rounded-2xl border px-3 py-2 text-[10.5px] leading-5 transition-colors ${
+          focusActive
+            ? 'border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--ink)]'
+            : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            focusActive ? 'bg-[var(--accent)] animate-pulse' : 'bg-[var(--ink-faint)]'
+          }`}
+        />
+        <span>
+          {focusActive ? (
+            <>
+              <strong>حالت سکون فعال است</strong> — فقط جمله شماره {toPersianDigits(activeIdx + 1)} روشن می‌ماند.
+            </>
+          ) : (
+            'حالت سکون خاموش است — همه جمله‌ها یکسان نمایش داده می‌شوند.'
+          )}
+        </span>
+      </div>
+    </motion.div>
+  );
+});
+FocusModeDemo.displayName = 'FocusModeDemo';
+
+/* ============================================================================
    Main Animated Landing Page
    ============================================================================ */
 export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter }) => {
@@ -644,13 +849,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
           <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
             <div className="text-xs font-bold text-[var(--ink)] mb-1">حالت «نوشتن متن»</div>
             <p className="text-xs leading-6 text-[var(--ink-muted)]">
-              برای یادداشت روزانه، مقاله وبلاگی، کپشن، نامه و متن‌های آزاد فارسی — سبک، بدون شلوغی، همراه با حالت سکون، ماشین‌تحریر، اصلاح فارسی و خروجی PDF/Word.
+              برای یادداشت روزانه، مقاله وبلاگی، کپشن، نامه و متن‌های آزاد فارسی — سبک، بدون شلوغی، همراه با <strong>غلط‌یاب زنده آفلاین</strong>، حالت سکون، ماشین‌تحریر، اصلاح فارسی و خروجی PDF/Word.
             </p>
           </div>
           <div className="rounded-3xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-5">
             <div className="text-xs font-bold text-[var(--ink)] mb-1">حالت «نوشتن مقاله»</div>
             <p className="text-xs leading-6 text-[var(--ink)]/80">
-              برای پژوهش، گزارش دانشگاهی و پایان‌نامه فارسی — به‌علاوه مدیریت <strong>منابع و ارجاع [۱] با <span dir="ltr">Drag &amp; Drop</span></strong>، <strong>پاورقی دوزبانه</strong>، <strong>تصویر با توضیح</strong> و <strong>جدول علمی LaTeX</strong>.
+              برای پژوهش، گزارش دانشگاهی و پایان‌نامه فارسی — به‌علاوه مدیریت <strong>منابع و ارجاع [۱] با <span dir="ltr">Drag &amp; Drop</span></strong>، <strong>غلط‌یاب زنده</strong>، <strong>پاورقی دوزبانه</strong>، <strong>تصویر با توضیح</strong> و <strong>جدول علمی LaTeX</strong>.
             </p>
           </div>
         </div>
@@ -660,28 +865,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ existingName, onEnter 
           <PolishDemo />
         </div>
 
+        {/* Live Interactive Smart Local Spellcheck Showcase */}
+        <SpellcheckDemo />
+
         {/* Live Interactive Famous Persian Fonts Showcase */}
         <FontShowcase />
 
         {/* Second Row: Focus + Table Booktabs + Footnote Preview */}
         <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Focus Mode Mini Card */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm"
-          >
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)] mb-3">
-              <Focus className="w-3.5 h-3.5 text-[var(--accent)]" />
-              حالت سکون و ماشین‌تحریر
-            </div>
-            <div className="space-y-2 text-xs leading-6">
-              <p className="opacity-25">وقتی روی یک فکر کار می‌کنی، بقیه صفحه آرام محو می‌شود.</p>
-              <p className="text-[var(--ink)] font-medium">
-                فقط همین جمله فعال روشن می‌ماند تا تمرکزت نشکند.
-              </p>
-              <p className="opacity-25">خط نوشتن هم همیشه در میانه صفحه ثابت می‌ماند.</p>
-            </div>
-          </motion.div>
+          <FocusModeDemo />
 
           {/* Academic & Standard Tables Carousel Card */}
           <TableShowcaseCard />

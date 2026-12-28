@@ -63,6 +63,7 @@ export const documents = z
       nodes: z.array(node).refine(unique).optional(),
       footnotes: entries.optional(),
       references: entries.optional(),
+      ignoredWords: z.array(z.string().max(80)).max(500).optional(),
       pinned: z.boolean(),
       wordGoal: z.number().nonnegative(),
       createdAt: date,
@@ -72,7 +73,8 @@ export const documents = z
   .min(1)
   .refine(unique);
 export const preferences = z.object({
-  theme: z.enum(['cream', 'sage', 'paper', 'night']),
+  theme: z.enum(['cream', 'sepia', 'sage', 'sky', 'blush', 'paper', 'night', 'slate']),
+  paperStyle: z.enum(['plain', 'lined', 'notebook', 'dotted', 'grid', 'kraft']).optional(),
   focusScope: z.enum(['off', 'paragraph', 'sentence']),
   typewriterMode: z.boolean(),
   showLineStats: z.boolean(),
@@ -90,6 +92,8 @@ export const preferences = z.object({
   ]),
   measureWidth: z.enum(['narrow', 'comfortable', 'wide']),
   digitStyle: z.enum(['fa', 'en', 'keep']),
+  spellcheck: z.boolean().optional(),
+  spellcheckInformal: z.boolean().optional(),
 });
 const image = z
   .object({

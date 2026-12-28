@@ -1,5 +1,6 @@
 import {ReferenceImport} from './ReferenceImport';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import type { SpellIssue } from '../lib/spellcheck';
 import {
   Plus,
   Trash2,
@@ -38,6 +39,7 @@ export interface RichBlockEditorHandle {
   insertReferenceCiteAtSavedCaret: (refId: string) => void;
   insertNodeAfterActive: (node: DocNode) => void;
   focusFirstBlock: () => void;
+  focusNodeById: (nodeId: string) => void;
   centerActiveCaretNow: () => void;
   execFormat: (cmd: 'bold' | 'italic' | 'ul' | 'ol' | 'indent' | 'outdent') => void;
   execFont: (fontId: FontFamilyId | null) => boolean;
@@ -55,6 +57,7 @@ interface RichBlockEditorProps {
   typewriterMode: boolean;
   fontScale: FontScale;
   polishHighlights?: { nonce: number; byNodeId: Record<string, Array<[number, number]>> } | null;
+  spellIssues?: SpellIssue[];
   onChange: (nodes: DocNode[], footnotes: FootnoteEntry[], references: ReferenceEntry[]) => void;
   onStructuralDelete?: (
     label: string,
@@ -69,10 +72,10 @@ interface RichBlockEditorProps {
 }
 
 const FONT_CLASS: Record<FontScale, string> = {
-  sm: 'text-[16px] leading-[2.05]',
-  md: 'text-[18.5px] leading-[2.12]',
-  lg: 'text-[21px] leading-[2.16]',
-  xl: 'text-[24px] leading-[2.2]',
+  sm: 'text-[16px] leading-[34px]',
+  md: 'text-[18.5px] leading-[40px]',
+  lg: 'text-[21px] leading-[46px]',
+  xl: 'text-[24px] leading-[52px]',
 };
 
 /**
@@ -604,6 +607,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
       suppressContentEditableWarning
       spellCheck={false}
       dir="rtl"
+      data-kind={node.type}
       data-placeholder={
         isFirst && node.type === 'paragraph'
           ? 'بنویس... سکوت با توست.'
@@ -1159,6 +1163,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       typewriterMode,
       fontScale,
       polishHighlights,
+      spellIssues,
       onChange,
       onStructuralDelete,
       onRequestAddReference,
@@ -1302,6 +1307,106 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       document.addEventListener('selectionchange',update)
       return ()=>{CSS.highlights.delete('hiss-sentence');document.removeEventListener('selectionchange',update)}
     },[activeNodeId,focusScope,nodes,getSentenceRange])
+
+    // Paint live offline spellcheck underlines via CSS Custom Highlight API (works on all 9 fonts without mutating DOM!)
+    useEffect(() => {
+      if (!globalThis.CSS?.highlights || typeof Highlight === 'undefined') return;
+      const buckets: Record<string, Range[]> = {
+        'hiss-spell-error': [],
+        'hiss-spell-halfspace': [],
+        'hiss-spell-arabic': [],
+        'hiss-spell-context': [],
+        'hiss-spell-informal': [],
+      };
+      const isPersianWordLetter = (ch: string) => /[آأإءا-غف-کگپچژۀی]/.test(ch);
+      const findWordAtBoundary = (haystack: string, needle: string, from: number): number => {
+        if (!needle) return -1;
+        const startsL = isPersianWordLetter(needle[0]);
+        const endsL = isPersianWordLetter(needle[needle.length - 1]);
+        let pos = from;
+        while (pos <= haystack.length - needle.length) {
+          const idx = haystack.indexOf(needle, pos);
+          if (idx < 0) return -1;
+          const before = idx > 0 ? haystack[idx - 1] : '';
+          const after = idx + needle.length < haystack.length ? haystack[idx + needle.length] : '';
+          if ((!startsL || !isPersianWordLetter(before)) && (!endsL || !isPersianWordLetter(after))) {
+            return idx;
+          }
+          pos = idx + 1;
+        }
+        return -1;
+      };
+      const clearAll = () => {
+        for (const name of Object.keys(buckets)) CSS.highlights.delete(name);
+      };
+      if (!spellIssues || spellIssues.length === 0) {
+        clearAll();
+        return;
+      }
+
+      const byBlock = new Map<string, SpellIssue[]>();
+      for (const it of spellIssues) {
+        let arr = byBlock.get(it.blockId);
+        if (!arr) {
+          arr = [];
+          byBlock.set(it.blockId, arr);
+        }
+        arr.push(it);
+      }
+
+      for (const [blockId, list] of byBlock.entries()) {
+        const block = editableRefs.current.get(blockId);
+        if (!block) continue;
+        const segments: Array<{ node: Text; start: number; end: number }> = [];
+        let combined = '';
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const parentEl = n.parentElement;
+          if (parentEl?.closest('[data-fn-id],[data-ref-id]')) continue;
+          const t = n.textContent || '';
+          if (!t) continue;
+          segments.push({ node: n as Text, start: combined.length, end: combined.length + t.length });
+          combined += t;
+        }
+        if (!segments.length) continue;
+
+        let cursor = 0;
+        const sorted = [...list].sort((a, b) => a.start - b.start);
+        for (const issue of sorted) {
+          const idx = findWordAtBoundary(combined, issue.word, cursor);
+          if (idx < 0) continue;
+          const endIdx = idx + issue.word.length;
+          cursor = endIdx;
+          const sSeg = segments.find((s) => s.end > idx);
+          const eSeg = segments.find((s) => s.end >= endIdx && s.start < endIdx);
+          if (!sSeg || !eSeg) continue;
+          try {
+            const r = document.createRange();
+            r.setStart(sSeg.node, idx - sSeg.start);
+            r.setEnd(eSeg.node, endIdx - eSeg.start);
+            const target =
+              issue.kind === 'halfspace'
+                ? 'hiss-spell-halfspace'
+                : issue.kind === 'arabic'
+                ? 'hiss-spell-arabic'
+                : issue.kind === 'context'
+                ? 'hiss-spell-context'
+                : issue.kind === 'informal'
+                ? 'hiss-spell-informal'
+                : 'hiss-spell-error';
+            buckets[target].push(r);
+          } catch {
+            /* ignore detached range during rapid typing */
+          }
+        }
+      }
+
+      clearAll();
+      for (const [name, ranges] of Object.entries(buckets)) {
+        if (ranges.length > 0) CSS.highlights.set(name, new Highlight(...ranges));
+      }
+      return clearAll;
+    }, [spellIssues, nodes]);
 
     // Continuously record latest valid caret Range inside any editable block!
     useEffect(() => {
@@ -1464,6 +1569,13 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       focusFirstBlock: () => {
         const first = nodes[0];
         if (first) editableRefs.current.get(first.id)?.focus();
+      },
+      focusNodeById: (nodeId: string) => {
+        const el = editableRefs.current.get(nodeId);
+        if (!el) return;
+        setActiveNodeId(nodeId);
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus({ preventScroll: true });
       },
       centerActiveCaretNow: () => {
         centerCaret(activeNodeId || nodes[0]?.id, true);
@@ -1779,7 +1891,7 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
         )}
 
         {/* Visual Editable Blocks */}
-        <div className="space-y-1">
+        <div className="hiss-blocks-list space-y-1">
           {nodes.map((node, index) => {
             const isDimmed =
               focusScope !== 'off' && activeNodeId !== '' && node.id !== activeNodeId;

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { test, expect, vi } from 'vitest';
 import { transact, snapshots, reconcile } from '../src/lib/library';
 import { createBlankDoc, DOCS_KEY, DEFAULT_SETTINGS } from '../src/lib/storage';
-import { documents, readBackup, mediaIds } from '../src/lib/backup';
+import { documents, preferences, readBackup, mediaIds } from '../src/lib/backup';
 import { getImageById } from '../src/lib/imageStore';
 import { exportDocToDocx } from '../src/lib/docxExport';
 const a = createBlankDoc('A'),
@@ -153,4 +153,22 @@ test('A06 concurrent rename vs edit and append restore vs edit keep all versions
   const r2 = reconcile([d1, d2], [d3, d1, d2], [d1, { ...d2, title: 'Beta Edited' }]);
   expect(r2.conflict).toBe(false);
   expect(r2.docs.map((d) => d.title)).toEqual(['Restored', 'Alpha', 'Beta Edited']);
+});
+
+test('v0.7.0 backup preferences accept all 8 themes, 6 paper styles, and legacy omitted fields', () => {
+  const themes = ['cream', 'sepia', 'sage', 'sky', 'blush', 'paper', 'night', 'slate'] as const;
+  const styles = ['plain', 'lined', 'notebook', 'dotted', 'grid', 'kraft'] as const;
+  for (const theme of themes) {
+    for (const paperStyle of styles) {
+      expect(preferences.safeParse({ ...DEFAULT_SETTINGS, theme, paperStyle }).success).toBe(true);
+    }
+  }
+  const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+  delete legacy.paperStyle;
+  delete legacy.spellcheck;
+  delete legacy.spellcheckInformal;
+  expect(preferences.safeParse(legacy).success).toBe(true);
+  expect(preferences.safeParse({ ...DEFAULT_SETTINGS, theme: 'neon' }).success).toBe(false);
+  expect(preferences.safeParse({ ...DEFAULT_SETTINGS, paperStyle: 'comic' }).success).toBe(false);
+  expect(documents.safeParse([{ ...a, ignoredWords: ['حزور', 'مثال'] }]).success).toBe(true);
 });
