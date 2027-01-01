@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 326" width="1200" height="326" role="img" aria-label="غلط‌یاب هوشمند محلی فارسی روی Web Worker و CSS Custom Highlight API">
+  <defs>
+    <linearGradient id="spBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FCF9F3"/>
+      <stop offset="100%" stop-color="#F6F1E6"/>
+    </linearGradient>
+    <style>
+      .hd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 800; }
+      .bd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 500; }
+      .tg { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 700; }
+      .en { font-family: "Segoe UI", Arial, sans-serif; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="326" rx="26" fill="#EFE8DA"/>
+  <rect x="20" y="20" width="1160" height="286" rx="22" fill="url(#spBg)" stroke="#1E1A16" stroke-opacity="0.1" stroke-width="1.5"/>
+
+  <!-- Header Band -->
+  <rect x="44" y="42" width="212" height="28" rx="14" fill="#2F6653" fill-opacity="0.12"/>
+  <circle cx="64" cy="56" r="4" fill="#2F6653">
+    <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="158" y="61" text-anchor="middle" direction="rtl" fill="#2F6653" font-size="11.5" class="tg">&#x200F;۱۰۰٪ آفلاین · بدون سرور</text>
+
+  <text x="720" y="61" text-anchor="middle" direction="rtl" fill="#1E1A16" font-size="22" class="hd">غلط‌یاب هوشمند محلی فارسی</text>
+  <text x="720" y="88" text-anchor="middle" direction="rtl" fill="#6F675C" font-size="12.5" class="bd">&#x200F;مبتنی بر Ghalatyab و Hazm · اجرا داخل Web Worker روی هر ۹ فونت با خط‌کشی CSS.highlights</text>
+
+  <!-- 2x2 Spacious Rule Cards (Zero overlap, generous internal padding) -->
+  <!-- Top-Right Card: Spelling (x=612..1152, y=110..190) -->
+  <g transform="translate(612, 110)">
+    <rect x="0" y="0" width="540" height="76" rx="16" fill="#FFFFFF" stroke="#C0392B" stroke-opacity="0.24" stroke-width="1.4"/>
+    <rect x="406" y="23" width="114" height="30" rx="15" fill="#C0392B" fill-opacity="0.1"/>
+    <text x="463" y="43" text-anchor="middle" fill="#A93226" font-size="12" class="tg">غلط املایی</text>
+    <text x="275" y="44" text-anchor="middle" fill="#A93226" font-size="17" class="bd">گزاشتم</text>
+    <line x1="234" y1="51" x2="316" y2="51" stroke="#C0392B" stroke-width="2" stroke-dasharray="4 3">
+      <animate attributeName="stroke-dashoffset" values="0;-14" dur="1.4s" repeatCount="indefinite"/>
+    </line>
+    <text x="196" y="44" text-anchor="middle" fill="#6F675C" font-size="16" class="tg">←</text>
+    <text x="110" y="44" text-anchor="middle" fill="#2F6653" font-size="17.5" class="hd">گذاشتم</text>
+  </g>
+
+  <!-- Top-Left Card: Homophone (x=48..588, y=110..190) -->
+  <g transform="translate(48, 110)">
+    <rect x="0" y="0" width="540" height="76" rx="16" fill="#FFFFFF" stroke="#B85D32" stroke-opacity="0.28" stroke-width="1.4"/>
+    <rect x="406" y="23" width="114" height="30" rx="15" fill="#B85D32" fill-opacity="0.12"/>
+    <text x="463" y="43" text-anchor="middle" fill="#9B4922" font-size="12" class="tg">خطای هم‌آوا</text>
+    <text x="275" y="44" text-anchor="middle" fill="#9B4922" font-size="17" class="bd">حزور</text>
+    <line x1="242" y1="51" x2="308" y2="51" stroke="#B85D32" stroke-width="2" stroke-dasharray="4 3">
+      <animate attributeName="stroke-dashoffset" values="0;-14" dur="1.4s" begin="0.3s" repeatCount="indefinite"/>
+    </line>
+    <text x="196" y="44" text-anchor="middle" fill="#6F675C" font-size="16" class="tg">←</text>
+    <text x="110" y="44" text-anchor="middle" fill="#2F6653" font-size="17.5" class="hd">حضور</text>
+  </g>
+
+  <!-- Bottom-Right Card: Arabic + Half-space (x=612..1152, y=200..276) -->
+  <g transform="translate(612, 200)">
+    <rect x="0" y="0" width="540" height="76" rx="16" fill="#FFFFFF" stroke="#275888" stroke-opacity="0.26" stroke-width="1.4"/>
+    <rect x="394" y="23" width="126" height="30" rx="15" fill="#275888" fill-opacity="0.1"/>
+    <text x="457" y="43" text-anchor="middle" fill="#275888" font-size="12" class="tg">عربی و نیم‌فاصله</text>
+    <text x="275" y="44" text-anchor="middle" fill="#275888" font-size="17" class="bd">كتاب ها</text>
+    <line x1="234" y1="51" x2="316" y2="51" stroke="#275888" stroke-width="2" stroke-dasharray="4 3">
+      <animate attributeName="stroke-dashoffset" values="0;-14" dur="1.4s" begin="0.6s" repeatCount="indefinite"/>
+    </line>
+    <text x="196" y="44" text-anchor="middle" fill="#6F675C" font-size="16" class="tg">←</text>
+    <text x="110" y="44" text-anchor="middle" fill="#2F6653" font-size="17.5" class="hd">کتاب‌ها</text>
+  </g>
+
+  <!-- Bottom-Left Card: Optional Colloquial (x=48..588, y=200..276) -->
+  <g transform="translate(48, 200)">
+    <rect x="0" y="0" width="540" height="76" rx="16" fill="#FFFFFF" stroke="#7A4EA0" stroke-opacity="0.26" stroke-width="1.4"/>
+    <rect x="394" y="23" width="126" height="30" rx="15" fill="#7A4EA0" fill-opacity="0.1"/>
+    <text x="457" y="43" text-anchor="middle" fill="#6C3F91" font-size="12" class="tg">محاوره (اختیاری)</text>
+    <text x="275" y="44" text-anchor="middle" fill="#6C3F91" font-size="17" class="bd">میخام</text>
+    <line x1="240" y1="51" x2="310" y2="51" stroke="#7A4EA0" stroke-width="2" stroke-dasharray="4 3">
+      <animate attributeName="stroke-dashoffset" values="0;-14" dur="1.4s" begin="0.9s" repeatCount="indefinite"/>
+    </line>
+    <text x="196" y="44" text-anchor="middle" fill="#6F675C" font-size="16" class="tg">←</text>
+    <text x="110" y="44" text-anchor="middle" fill="#2F6653" font-size="17.5" class="hd">می‌خواهم</text>
+  </g>
+</svg>

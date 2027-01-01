@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="معماری تمام‌محلی و حریم خصوصی هیس‌کلاب">
+  <defs>
+    <linearGradient id="archCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FCF9F3"/>
+      <stop offset="100%" stop-color="#F6F1E6"/>
+    </linearGradient>
+    <style>
+      .hd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 800; }
+      .bd { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 500; }
+      .tg { font-family: "Vazirmatn", "Segoe UI", "Tahoma", "Noto Sans Arabic", Arial, sans-serif; font-weight: 700; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="280" rx="26" fill="#EFE8DA"/>
+  <text x="600" y="38" text-anchor="middle" direction="rtl" fill="#6F675C" font-size="14" class="hd">&#x200F;معماری تمام‌محلی (Local-First) — داده‌های شما از مرورگر خارج نمی‌شوند</text>
+
+  <!-- Connector Track (drawn behind nodes) -->
+  <line x1="170" y1="142" x2="1030" y2="142" stroke="#1E1A16" stroke-opacity="0.14" stroke-width="2.5" stroke-dasharray="6 6"/>
+
+  <!-- Travelling Ink Pulse Right -> Left (RTL flow) -->
+  <circle cx="1020" cy="142" r="5.5" fill="#B85D32">
+    <animate attributeName="cx" values="1020;740;460;180;180" keyTimes="0;0.33;0.66;0.92;1" dur="4.8s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;1;0" keyTimes="0;0.08;0.66;0.92;1" dur="4.8s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Step 1 (Right): Write -->
+  <g transform="translate(918, 68)">
+    <rect x="0" y="0" width="234" height="148" rx="20" fill="url(#archCard)" stroke="#1E1A16" stroke-opacity="0.12" stroke-width="1.5"/>
+    <circle cx="117" cy="36" r="16" fill="#B85D32" fill-opacity="0.14"/>
+    <text x="117" y="42" text-anchor="middle" fill="#B85D32" font-size="15" class="hd">۱</text>
+    <text x="117" y="78" text-anchor="middle" fill="#1E1A16" font-size="16" class="hd">نگارش در ویرایشگر</text>
+    <text x="117" y="102" text-anchor="middle" fill="#6F675C" font-size="11.5" class="bd">متن، مقاله یا پروپوزال</text>
+    <text x="117" y="122" text-anchor="middle" fill="#6F675C" font-size="11.5" class="bd">بدون حساب کاربری</text>
+  </g>
+
+  <!-- Step 2: Spell Worker -->
+  <g transform="translate(628, 68)">
+    <rect x="0" y="0" width="234" height="148" rx="20" fill="url(#archCard)" stroke="#2F6653" stroke-opacity="0.28" stroke-width="1.5"/>
+    <circle cx="117" cy="36" r="16" fill="#2F6653" fill-opacity="0.14"/>
+    <text x="117" y="42" text-anchor="middle" fill="#2F6653" font-size="15" class="hd">۲</text>
+    <text x="117" y="78" text-anchor="middle" fill="#1E1A16" font-size="16" class="hd">پردازشگر محلی</text>
+    <text x="117" y="102" text-anchor="middle" direction="rtl" fill="#6F675C" font-size="11.5" class="bd">&#x200F;غلط‌یاب در Web Worker</text>
+    <text x="117" y="122" text-anchor="middle" fill="#6F675C" font-size="11.5" class="bd">بارگذاری تنبل و آفلاین</text>
+  </g>
+
+  <!-- Step 3: IndexedDB Storage -->
+  <g transform="translate(338, 68)">
+    <rect x="0" y="0" width="234" height="148" rx="20" fill="url(#archCard)" stroke="#275888" stroke-opacity="0.28" stroke-width="1.5"/>
+    <circle cx="117" cy="36" r="16" fill="#275888" fill-opacity="0.14"/>
+    <text x="117" y="42" text-anchor="middle" fill="#275888" font-size="15" class="hd">۳</text>
+    <text x="117" y="78" text-anchor="middle" fill="#1E1A16" font-size="16" class="hd">ذخیره هوشمند مرورگر</text>
+    <text x="117" y="102" text-anchor="middle" direction="rtl" fill="#6F675C" font-size="11.5" class="bd">&#x200F;IndexedDB + همگام چندتب</text>
+    <text x="117" y="122" text-anchor="middle" fill="#6F675C" font-size="11.5" class="bd">تاریخچه و صفحه بازیابی</text>
+  </g>
+
+  <!-- Step 4 (Left): Direct Export -->
+  <g transform="translate(48, 68)">
+    <rect x="0" y="0" width="234" height="148" rx="20" fill="url(#archCard)" stroke="#1E1A16" stroke-opacity="0.14" stroke-width="1.5"/>
+    <circle cx="117" cy="36" r="16" fill="#1E1A16" fill-opacity="0.1"/>
+    <text x="117" y="42" text-anchor="middle" fill="#1E1A16" font-size="15" class="hd">۴</text>
+    <text x="117" y="78" text-anchor="middle" fill="#1E1A16" font-size="16" class="hd">خروجی مستقیم</text>
+    <text x="117" y="102" text-anchor="middle" direction="ltr" fill="#6F675C" font-size="11.5" class="bd">Word (.docx) · PDF A4</text>
+    <text x="117" y="122" text-anchor="middle" direction="rtl" fill="#6F675C" font-size="11.5" class="bd">&#x200F;بکاپ کامل JSON و MD و TXT</text>
+  </g>
+
+  <!-- Bottom Security / Privacy Guarantee Pill -->
+  <g transform="translate(275, 232)">
+    <rect x="0" y="0" width="650" height="32" rx="16" fill="#FCF9F3" stroke="#2F6653" stroke-opacity="0.32" stroke-width="1.2"/>
+    <text x="325" y="21" text-anchor="middle" direction="rtl" fill="#2F6653" font-size="12" class="tg">&#x200F;CSP سخت‌گیرانه  ·  صفر ارسال به سرور خارجی  ·  محافظت خطی در برابر ReDoS و ZIP Bomb</text>
+  </g>
+</svg>
