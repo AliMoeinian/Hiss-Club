@@ -361,8 +361,8 @@ export function createSpellEngine(rules: GhalatyabRules, dict: SpellDict): Spell
   const afterMap = new Map<string, Set<string>>(
     Object.entries(rules.after || {}).map(([end, list]) => [end, new Set(list)]),
   );
-  const wrongMap = rules.wrong || {};
-  const miWrongMap = rules.mi_wrong || {};
+  const wrongMap = new Map<string, string>(Object.entries(rules.wrong || {}));
+  const miWrongMap = new Map<string, string>(Object.entries(rules.mi_wrong || {}));
   const keepSet = new Set((rules.keep || []).map(([a, b]) => `${a} ${b}`));
   const nearMap = new Map<string, string>();
   const nearWords = new Set<string>();
@@ -561,7 +561,7 @@ export function createSpellEngine(rules: GhalatyabRules, dict: SpellDict): Spell
 
         // 7. Special verb rules after می / نمی‌ (R.mi_wrong)
         if (charBefore === ZWNJ && prev && /^ن?می+$/.test(prev.bare) && gapBefore === ZWNJ) {
-          const miFix = miWrongMap[tok.bare];
+          const miFix = miWrongMap.get(tok.bare);
           if (miFix && miFix !== tok.bare) {
             push(tok.start, tok.end, tok.raw, [miFix], 'spelling');
             continue;
@@ -569,7 +569,9 @@ export function createSpellEngine(rules: GhalatyabRules, dict: SpellDict): Spell
         }
 
         // 8. Optional colloquial -> formal check (Layer 3 — SP03, OFF by default!)
-        const colloquialTarget = COLLOQUIAL_MAP[tok.bare];
+        const colloquialTarget = Object.hasOwn(COLLOQUIAL_MAP, tok.bare)
+          ? COLLOQUIAL_MAP[tok.bare]
+          : undefined;
         if (colloquialTarget && charBefore !== ZWNJ) {
           if (informalMode) {
             push(tok.start, tok.end, tok.raw, [colloquialTarget], 'informal');
@@ -580,7 +582,7 @@ export function createSpellEngine(rules: GhalatyabRules, dict: SpellDict): Spell
         // 9. Explicit ghalatyab misspelling table (`R.wrong`, 50,541 entries!)
         const isAfterZwnj = charBefore === ZWNJ;
         if (!isAfterZwnj || afterHalf.has(tok.bare)) {
-          const wrongFix = wrongMap[tok.bare];
+          const wrongFix = wrongMap.get(tok.bare);
           if (wrongFix !== undefined && wrongFix !== tok.bare) {
             push(tok.start, tok.end, tok.raw, wrongFix ? [wrongFix] : [], 'spelling');
             continue;

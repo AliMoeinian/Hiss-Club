@@ -57,13 +57,13 @@ export function useSpellcheck(
             event: MessageEvent<{ type: 'result' | 'error'; reqId: number; issues?: SpellIssue[]; message?: string }>,
           ) => {
             const msg = event.data;
-            if (!msg || msg.reqId !== reqIdRef.current) return;
+            if (!msg || typeof msg !== 'object' || msg.reqId !== reqIdRef.current) return;
             setLoading(false);
-            if (msg.type === 'result') {
-              setIssues(msg.issues || []);
+            if (msg.type === 'result' && Array.isArray(msg.issues)) {
+              setIssues(msg.issues);
               setError('');
             } else {
-              setError(msg.message || 'خطا در غلط‌یاب محلی.');
+              setError(typeof msg.message === 'string' ? msg.message : 'خطا در غلط‌یاب محلی.');
             }
           };
           worker.onerror = () => {

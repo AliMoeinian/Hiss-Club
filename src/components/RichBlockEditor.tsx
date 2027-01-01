@@ -27,7 +27,7 @@ import type {
   TableMathOp,
   TableStyle,
 } from '../types';
-import { getFontOption, isFontFamilyId } from '../lib/fonts';
+import { getFontOption, isFontFamilyId, splitFontSpans } from '../lib/fonts';
 import { scanTableFigureMentions } from '../lib/autoRefCheck';
 import { computeColumnMath, MATH_OP_LABELS } from '../lib/tableMath';
 import { computeSectionNumberMap, getOrderedFootnotes, getReferenceNumMap, makeNodeId } from '../lib/docModel';
@@ -197,56 +197,57 @@ function appendInlineMarkdown(
   onClickFootnote: (fnId: string) => void,
   onClickRef: (refId: string) => void,
 ) {
-  const parts = raw.split(/(\{\{font:[\w-]+\}\}[\s\S]*?\{\{\/font\}\}|\*\*[^*]+\*\*|\*[^*]+\*|\[\^[^\]]+\]|\[@[^\]]+\])/g);
-  for (const part of parts) {
-    if (!part) continue;
-    const fontMatch = part.match(/^\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}$/);
-    if (fontMatch && isFontFamilyId(fontMatch[1])) {
+  for (const seg of splitFontSpans(raw)) {
+    if (seg.kind === 'font') {
       const span = document.createElement('span');
-      span.dataset.fontId = fontMatch[1];
-      span.style.fontFamily = getFontOption(fontMatch[1]).cssFamily;
-      appendInlineMarkdown(span, fontMatch[2], fnNumById, refNumById, onClickFootnote, onClickRef);
+      span.dataset.fontId = seg.fontId;
+      span.style.fontFamily = getFontOption(seg.fontId).cssFamily;
+      appendInlineMarkdown(span, seg.text, fnNumById, refNumById, onClickFootnote, onClickRef);
       parent.appendChild(span);
       continue;
     }
-    const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
-    if (fnMatch) {
-      const fnId = fnMatch[1].trim();
-      parent.appendChild(createFootnoteSupEl(fnId, fnNumById.get(fnId), onClickFootnote));
-      continue;
-    }
-    const refMatch = part.match(/^\[@([^\]]+)\]$/);
-    if (refMatch) {
-      const refId = refMatch[1].trim();
-      parent.appendChild(createCiteSpanEl(refId, refNumById.get(refId), onClickRef));
-      continue;
-    }
-    if (part.startsWith('**') && part.endsWith('**')) {
-      const s = document.createElement('strong');
-      appendInlineMarkdown(s, part.slice(2, -2), fnNumById, refNumById, onClickFootnote, onClickRef);
-      parent.appendChild(s);
-      continue;
-    }
-    if (part.startsWith('*') && part.endsWith('*')) {
-      const em = document.createElement('em');
-      appendInlineMarkdown(em, part.slice(1, -1), fnNumById, refNumById, onClickFootnote, onClickRef);
-      parent.appendChild(em);
-      continue;
-    }
-    // Bound the browser's RTL line layout cost on extremely long pasted paragraphs.
-    // These spans serialize as plain text, without adding hard line breaks.
-    if (part.length > 12000) {
-      let offset=0
-      while(offset<part.length){
-        const next=part.length-offset>3000 ? part.indexOf(' ',offset+2400) : -1
-        const end=next<0 ? part.length : next+1
-        const chunk=document.createElement('span')
-        chunk.style.display='block'
-        chunk.textContent=part.slice(offset,end)
-        parent.appendChild(chunk)
-        offset=end
+    const parts = seg.text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[\^[^\]]+\]|\[@[^\]]+\])/g);
+    for (const part of parts) {
+      if (!part) continue;
+      const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
+      if (fnMatch) {
+        const fnId = fnMatch[1].trim();
+        parent.appendChild(createFootnoteSupEl(fnId, fnNumById.get(fnId), onClickFootnote));
+        continue;
       }
-    } else parent.appendChild(document.createTextNode(part));
+      const refMatch = part.match(/^\[@([^\]]+)\]$/);
+      if (refMatch) {
+        const refId = refMatch[1].trim();
+        parent.appendChild(createCiteSpanEl(refId, refNumById.get(refId), onClickRef));
+        continue;
+      }
+      if (part.startsWith('**') && part.endsWith('**')) {
+        const s = document.createElement('strong');
+        appendInlineMarkdown(s, part.slice(2, -2), fnNumById, refNumById, onClickFootnote, onClickRef);
+        parent.appendChild(s);
+        continue;
+      }
+      if (part.startsWith('*') && part.endsWith('*')) {
+        const em = document.createElement('em');
+        appendInlineMarkdown(em, part.slice(1, -1), fnNumById, refNumById, onClickFootnote, onClickRef);
+        parent.appendChild(em);
+        continue;
+      }
+      // Bound the browser's RTL line layout cost on extremely long pasted paragraphs.
+      // These spans serialize as plain text, without adding hard line breaks.
+      if (part.length > 12000) {
+        let offset = 0;
+        while (offset < part.length) {
+          const next = part.length - offset > 3000 ? part.indexOf(' ', offset + 2400) : -1;
+          const end = next < 0 ? part.length : next + 1;
+          const chunk = document.createElement('span');
+          chunk.style.display = 'block';
+          chunk.textContent = part.slice(offset, end);
+          parent.appendChild(chunk);
+          offset = end;
+        }
+      } else parent.appendChild(document.createTextNode(part));
+    }
   }
 }
 
@@ -366,15 +367,16 @@ interface TextBlockProps {
   node: Extract<DocNode, { type: 'paragraph' | 'heading' | 'blockquote' }>;
   fnNumById: Map<string, number>;
   refNumById: Map<string, number>;
+  badgeSig: string;
   isDimmed: boolean;
   fontClass: string;
   isFirst: boolean;
   onRegisterRef: (id: string, el: HTMLDivElement | null) => void;
-  onFocus: () => void;
-  onUpdateText: (nextText: string) => void;
-  onConvertNode: (nextNode: DocNode) => void;
-  onEnterNewParagraph: () => void;
-  onBackspaceAtEmpty: () => void;
+  onFocusId: (id: string) => void;
+  onUpdateTextId: (id: string, nextText: string) => void;
+  onConvertId: (id: string, nextNode: DocNode) => void;
+  onEnterId: (id: string) => void;
+  onBackspaceId: (id: string) => void;
   onClickFootnote: (fnId: string) => void;
   onClickRef: (refId: string) => void;
   onPasteImage: (file: File) => void;
@@ -382,19 +384,20 @@ interface TextBlockProps {
   onTypingActivity?: () => void;
 }
 
-const TextBlock: React.FC<TextBlockProps> = ({
+const TextBlock: React.FC<TextBlockProps> = React.memo(({
   node,
   fnNumById,
   refNumById,
+  badgeSig,
   isDimmed,
   fontClass,
   isFirst,
   onRegisterRef,
-  onFocus,
-  onUpdateText,
-  onConvertNode,
-  onEnterNewParagraph,
-  onBackspaceAtEmpty,
+  onFocusId,
+  onUpdateTextId,
+  onConvertId,
+  onEnterId,
+  onBackspaceId,
   onClickFootnote,
   onClickRef,
   onPasteImage,
@@ -404,12 +407,6 @@ const TextBlock: React.FC<TextBlockProps> = ({
   const ref = useRef<HTMLDivElement>(null);
   const lastTextSig = useRef<string>('');
   const lastBadgeSig = useRef<string>('');
-
-  const badgeSig = useMemo(() => {
-    const f = Array.from(fnNumById.entries()).map(([k, v]) => `f${k}:${v}`).join(',');
-    const r = Array.from(refNumById.entries()).map(([k, v]) => `r${k}:${v}`).join(',');
-    return `${f}|${r}`;
-  }, [fnNumById, refNumById]);
 
   useEffect(() => {
     const el = ref.current;
@@ -462,25 +459,25 @@ const TextBlock: React.FC<TextBlockProps> = ({
 
     if (node.type === 'paragraph') {
       if (next.startsWith('# ')) {
-        onConvertNode({ id: node.id, type: 'heading', level: 1, text: next.slice(2) });
+        onConvertId(node.id, { id: node.id, type: 'heading', level: 1, text: next.slice(2) });
         return;
       }
       if (next.startsWith('## ')) {
-        onConvertNode({ id: node.id, type: 'heading', level: 2, text: next.slice(3) });
+        onConvertId(node.id, { id: node.id, type: 'heading', level: 2, text: next.slice(3) });
         return;
       }
       if (next.startsWith('### ')) {
-        onConvertNode({ id: node.id, type: 'heading', level: 3, text: next.slice(4) });
+        onConvertId(node.id, { id: node.id, type: 'heading', level: 3, text: next.slice(4) });
         return;
       }
       if (next.startsWith('> ')) {
-        onConvertNode({ id: node.id, type: 'blockquote', text: next.slice(2) });
+        onConvertId(node.id, { id: node.id, type: 'blockquote', text: next.slice(2) });
         return;
       }
     }
 
     lastTextSig.current = next;
-    onUpdateText(next);
+    onUpdateTextId(node.id, next);
     onTypingActivity?.();
   };
 
@@ -528,16 +525,16 @@ const TextBlock: React.FC<TextBlockProps> = ({
         return;
       }
       e.preventDefault();
-      onEnterNewParagraph();
+      onEnterId(node.id);
     } else if (e.key === 'Backspace') {
       const el = ref.current;
       if (!el) return;
       if (serializeEditable(el) === '') {
         e.preventDefault();
         if (node.type !== 'paragraph') {
-          onConvertNode({ id: node.id, type: 'paragraph', text: '' });
+          onConvertId(node.id, { id: node.id, type: 'paragraph', text: '' });
         } else {
-          onBackspaceAtEmpty();
+          onBackspaceId(node.id);
         }
       }
     }
@@ -607,6 +604,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
       suppressContentEditableWarning
       spellCheck={false}
       dir="rtl"
+      data-node-id={node.id}
       data-kind={node.type}
       data-placeholder={
         isFirst && node.type === 'paragraph'
@@ -617,7 +615,7 @@ const TextBlock: React.FC<TextBlockProps> = ({
           ? 'نقل‌قول...'
           : ''
       }
-      onFocus={onFocus}
+      onFocus={() => onFocusId(node.id)}
       onInput={handleInput}
       onKeyDown={handleKeyDown}
       onPaste={handlePaste}
@@ -625,7 +623,8 @@ const TextBlock: React.FC<TextBlockProps> = ({
       className={`hiss-editable font-editor w-full text-right outline-none whitespace-pre-wrap break-words min-h-[1.6em] caret-[var(--accent)] ${typeStyle}`}
     />
   );
-};
+});
+TextBlock.displayName = 'TextBlock';
 
 const TABLE_STYLE_OPTIONS: Array<{ id: TableStyle; label: string }> = [
   { id: 'latex', label: 'علمی (LaTeX)' },
@@ -641,16 +640,21 @@ const MATH_OPS: TableMathOp[] = ['none', 'sum', 'avg', 'min', 'max', 'count'];
    Interactive Visual Table Block (5 Styles + Reorder + Selective Math Summary!)
    ============================================================================ */
 const EditableTableBlock: React.FC<{
+  nodeId: string;
   table: ParsedTable;
   tableNum: number;
   isDimmed: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
-  onMove: (dir: -1 | 1) => void;
-  onChange: (next: ParsedTable) => void;
-  onDelete: () => void;
-  onFocus: () => void;
-}> = ({ table, tableNum, isDimmed, canMoveUp, canMoveDown, onMove, onChange, onDelete, onFocus }) => {
+  onMoveId: (id: string, dir: -1 | 1) => void;
+  onChangeId: (id: string, next: ParsedTable) => void;
+  onDeleteId: (id: string) => void;
+  onFocusId: (id: string) => void;
+}> = React.memo(({ nodeId, table, tableNum, isDimmed, canMoveUp, canMoveDown, onMoveId, onChangeId, onDeleteId, onFocusId }) => {
+  const onChange = (next: ParsedTable) => onChangeId(nodeId, next);
+  const onMove = (dir: -1 | 1) => onMoveId(nodeId, dir);
+  const onDelete = () => onDeleteId(nodeId);
+  const onFocus = () => onFocusId(nodeId);
   const [focusedCell, setFocusedCell] = useState<{ r: number; c: number } | null>(null);
   const style = table.style || 'latex';
   const isLatex = style === 'latex';
@@ -1146,7 +1150,8 @@ const EditableTableBlock: React.FC<{
       {captionPos === 'bottom' && captionRow}
     </div>
   );
-};
+});
+EditableTableBlock.displayName = 'EditableTableBlock';
 
 /* ============================================================================
    Main Rich Visual Block Editor
@@ -1201,11 +1206,31 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       return m;
     }, [refWarnings]);
 
-    const { ordered: orderedFootnotes, numById: fnNumById } = useMemo(
+    const { ordered: orderedFootnotes, numById: rawFnNumById } = useMemo(
       () => getOrderedFootnotes(nodes, footnotes),
       [nodes, footnotes],
     );
-    const refNumById = useMemo(() => getReferenceNumMap(references), [references]);
+    const rawRefNumById = useMemo(() => getReferenceNumMap(references), [references]);
+    const badgeSig = useMemo(() => {
+      const f = Array.from(rawFnNumById.entries()).map(([k, v]) => `f${k}:${v}`).join(',');
+      const r = Array.from(rawRefNumById.entries()).map(([k, v]) => `r${k}:${v}`).join(',');
+      return `${f}|${r}`;
+    }, [rawFnNumById, rawRefNumById]);
+    // Keep map object references stable when numbering did not change so memoized TextBlocks skip re-rendering.
+    const stableBadgesRef = useRef<{ sig: string; fn: Map<string, number>; ref: Map<string, number> }>({
+      sig: '',
+      fn: rawFnNumById,
+      ref: rawRefNumById,
+    });
+    if (stableBadgesRef.current.sig !== badgeSig) {
+      stableBadgesRef.current = { sig: badgeSig, fn: rawFnNumById, ref: rawRefNumById };
+    }
+    const fnNumById = stableBadgesRef.current.fn;
+    const refNumById = stableBadgesRef.current.ref;
+    const tableNodeIndices = useMemo(
+      () => nodes.flatMap((n, ni) => (n.type === 'table' ? [ni] : [])),
+      [nodes],
+    );
     const sectionNumById = useMemo(
       () => (docMode === 'article' ? computeSectionNumberMap(nodes) : new Map<string, string>()),
       [docMode, nodes],
@@ -1408,17 +1433,21 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       return clearAll;
     }, [spellIssues, nodes]);
 
-    // Continuously record latest valid caret Range inside any editable block!
+    // Continuously record latest valid caret Range inside any editable block in O(1)!
     useEffect(() => {
       const handleSelectionChange = () => {
         const sel = window.getSelection();
         if (!sel || sel.rangeCount === 0) return;
         const range = sel.getRangeAt(0);
-        for (const [nodeId, el] of editableRefs.current.entries()) {
-          if (el.contains(range.commonAncestorContainer)) {
-            savedRangeRef.current = { nodeId, range: range.cloneRange() };
-            return;
-          }
+        const container = range.commonAncestorContainer;
+        const hostEl =
+          container.nodeType === Node.ELEMENT_NODE
+            ? (container as HTMLElement)
+            : container.parentElement;
+        const blockEl = hostEl?.closest('[data-node-id]') as HTMLElement | null;
+        const nodeId = blockEl?.dataset.nodeId;
+        if (nodeId && editableRefs.current.get(nodeId) === blockEl) {
+          savedRangeRef.current = { nodeId, range: range.cloneRange() };
         }
       };
       document.addEventListener('selectionchange', handleSelectionChange);
@@ -1752,36 +1781,123 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
       },
     }));
 
-    const updateNode = (id: string, nextNode: DocNode) => {
-      onChange(
-        nodes.map((n) => (n.id === id ? nextNode : n)),
-        footnotes,
-        references,
-      );
-    };
+    const nodesRef = useRef(nodes);
+    const footnotesRef = useRef(footnotes);
+    const referencesRef = useRef(references);
+    const onChangeRef = useRef(onChange);
+    const onStructuralDeleteRef = useRef(onStructuralDelete);
+    const typewriterModeRef = useRef(typewriterMode);
+    const centerCaretRef = useRef(centerCaret);
+    nodesRef.current = nodes;
+    footnotesRef.current = footnotes;
+    referencesRef.current = references;
+    onChangeRef.current = onChange;
+    onStructuralDeleteRef.current = onStructuralDelete;
+    typewriterModeRef.current = typewriterMode;
+    centerCaretRef.current = centerCaret;
 
-    const deleteNode = (id: string) => {
-      const target = nodes.find((n) => n.id === id);
+    const updateNode = useCallback((id: string, nextNode: DocNode) => {
+      onChangeRef.current(
+        nodesRef.current.map((n) => (n.id === id ? nextNode : n)),
+        footnotesRef.current,
+        referencesRef.current,
+      );
+    }, []);
+
+    const deleteNode = useCallback((id: string) => {
+      const currNodes = nodesRef.current;
+      const target = currNodes.find((n) => n.id === id);
       let label = 'بخش حذف شد.';
       if (target && target.type === 'table') {
-        const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'table').length;
+        const num = currNodes.slice(0, currNodes.indexOf(target) + 1).filter((n) => n.type === 'table').length;
         setDeletedHint({ kind: 'table', deletedNum: num });
         label = 'جدول حذف شد.';
       } else if (target && target.type === 'image') {
-        const num = nodes.slice(0, nodes.indexOf(target) + 1).filter((n) => n.type === 'image').length;
+        const num = currNodes.slice(0, currNodes.indexOf(target) + 1).filter((n) => n.type === 'image').length;
         setDeletedHint({ kind: 'figure', deletedNum: num });
         label = 'تصویر حذف شد.';
       }
       const nextNodes =
-        nodes.length <= 1
+        currNodes.length <= 1
           ? [{ id: makeNodeId('p'), type: 'paragraph' as const, text: '' }]
-          : nodes.filter((n) => n.id !== id);
-      if ((target?.type === 'table' || target?.type === 'image') && onStructuralDelete) {
-        onStructuralDelete(label, nextNodes, footnotes, references);
+          : currNodes.filter((n) => n.id !== id);
+      if ((target?.type === 'table' || target?.type === 'image') && onStructuralDeleteRef.current) {
+        onStructuralDeleteRef.current(label, nextNodes, footnotesRef.current, referencesRef.current);
       } else {
-        onChange(nextNodes, footnotes, references);
+        onChangeRef.current(nextNodes, footnotesRef.current, referencesRef.current);
       }
-    };
+    }, []);
+
+    const handleNodeFocus = useCallback((id: string) => {
+      setActiveNodeId(id);
+      centerCaretRef.current(id);
+    }, []);
+
+    const handleNodeUpdateText = useCallback((id: string, txt: string) => {
+      const target = nodesRef.current.find((n) => n.id === id);
+      if (!target || (target.type !== 'paragraph' && target.type !== 'heading' && target.type !== 'blockquote')) return;
+      if (target.text === txt) return;
+      updateNode(id, { ...target, text: txt });
+      if (typewriterModeRef.current) requestAnimationFrame(() => centerCaretRef.current(id));
+    }, [updateNode]);
+
+    const handleNodeConvert = useCallback((id: string, nextNode: DocNode) => {
+      updateNode(id, nextNode);
+      window.setTimeout(() => editableRefs.current.get(nextNode.id)?.focus(), 10);
+    }, [updateNode]);
+
+    const handleNodeEnter = useCallback((id: string) => {
+      const currNodes = nodesRef.current;
+      const idx = currNodes.findIndex((n) => n.id === id);
+      if (idx < 0) return;
+      const newP: DocNode = { id: makeNodeId('p'), type: 'paragraph', text: '' };
+      onChangeRef.current(
+        [...currNodes.slice(0, idx + 1), newP, ...currNodes.slice(idx + 1)],
+        footnotesRef.current,
+        referencesRef.current,
+      );
+      setActiveNodeId(newP.id);
+      window.setTimeout(() => {
+        editableRefs.current.get(newP.id)?.focus();
+        centerCaretRef.current(newP.id);
+      }, 20);
+    }, []);
+
+    const handleNodeBackspace = useCallback((id: string) => {
+      const currNodes = nodesRef.current;
+      const idx = currNodes.findIndex((n) => n.id === id);
+      if (idx > 0) {
+        const prevId = currNodes[idx - 1].id;
+        deleteNode(id);
+        setActiveNodeId(prevId);
+        window.setTimeout(() => editableRefs.current.get(prevId)?.focus(), 15);
+      }
+    }, [deleteNode]);
+
+    const handleTableMove = useCallback((id: string, dir: -1 | 1) => {
+      const currNodes = nodesRef.current;
+      const idx = currNodes.findIndex((n) => n.id === id);
+      if (idx < 0) return;
+      const tIndices = currNodes.flatMap((n, ni) => (n.type === 'table' ? [ni] : []));
+      const order = tIndices.indexOf(idx);
+      const targetIdx = tIndices[order + dir];
+      if (targetIdx === undefined) return;
+      const copy = [...currNodes];
+      const tmp = copy[idx];
+      copy[idx] = copy[targetIdx];
+      copy[targetIdx] = tmp;
+      onChangeRef.current(copy, footnotesRef.current, referencesRef.current);
+    }, []);
+
+    const handleTableChange = useCallback((id: string, nextTable: ParsedTable) => {
+      const target = nodesRef.current.find((n) => n.id === id);
+      if (!target || target.type !== 'table') return;
+      updateNode(id, { ...target, table: nextTable });
+    }, [updateNode]);
+
+    const handleTableFocus = useCallback((id: string) => {
+      setActiveNodeId(id);
+    }, []);
 
     const removeFootnote = (fnId: string) => {
       const cleanedNodes = nodes.map((n) =>
@@ -1987,31 +2103,20 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
 
             if (node.type === 'table') {
               tblNum++;
-              const tableNodeIndices = nodes
-                .map((n, ni) => (n.type === 'table' ? ni : -1))
-                .filter((ni) => ni >= 0);
               const myTableOrder = tableNodeIndices.indexOf(index);
-              const moveTable = (dir: -1 | 1) => {
-                const targetIdx = tableNodeIndices[myTableOrder + dir];
-                if (targetIdx === undefined) return;
-                const copy = [...nodes];
-                const tmp = copy[index];
-                copy[index] = copy[targetIdx];
-                copy[targetIdx] = tmp;
-                onChange(copy, footnotes, references);
-              };
               return (
                 <EditableTableBlock
                   key={node.id}
+                  nodeId={node.id}
                   table={node.table}
                   tableNum={tblNum}
                   isDimmed={isDimmed}
                   canMoveUp={myTableOrder > 0}
                   canMoveDown={myTableOrder < tableNodeIndices.length - 1}
-                  onMove={moveTable}
-                  onFocus={() => setActiveNodeId(node.id)}
-                  onChange={(nextTable) => updateNode(node.id, { ...node, table: nextTable })}
-                  onDelete={() => deleteNode(node.id)}
+                  onMoveId={handleTableMove}
+                  onFocusId={handleTableFocus}
+                  onChangeId={handleTableChange}
+                  onDeleteId={deleteNode}
                 />
               );
             }
@@ -2080,43 +2185,16 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
                   node={node}
                   fnNumById={fnNumById}
                   refNumById={refNumById}
+                  badgeSig={badgeSig}
                   isDimmed={isDimmed}
                   fontClass={FONT_CLASS[fontScale]}
                   isFirst={index === 0}
                   onRegisterRef={registerRef}
-                  onFocus={() => {
-                    setActiveNodeId(node.id);
-                    centerCaret(node.id);
-                  }}
-                  onUpdateText={(txt) => {
-                    updateNode(node.id, { ...node, text: txt });
-                    if (typewriterMode) requestAnimationFrame(() => centerCaret(node.id));
-                  }}
-                  onConvertNode={(nextNode) => {
-                    updateNode(node.id, nextNode);
-                    window.setTimeout(() => editableRefs.current.get(nextNode.id)?.focus(), 10);
-                  }}
-                  onEnterNewParagraph={() => {
-                    const newP: DocNode = { id: makeNodeId('p'), type: 'paragraph', text: '' };
-                    onChange(
-                      [...nodes.slice(0, index + 1), newP, ...nodes.slice(index + 1)],
-                      footnotes,
-                      references,
-                    );
-                    setActiveNodeId(newP.id);
-                    window.setTimeout(() => {
-                      editableRefs.current.get(newP.id)?.focus();
-                      centerCaret(newP.id);
-                    }, 20);
-                  }}
-                  onBackspaceAtEmpty={() => {
-                    if (index > 0) {
-                      const prevId = nodes[index - 1].id;
-                      deleteNode(node.id);
-                      setActiveNodeId(prevId);
-                      window.setTimeout(() => editableRefs.current.get(prevId)?.focus(), 15);
-                    }
-                  }}
+                  onFocusId={handleNodeFocus}
+                  onUpdateTextId={handleNodeUpdateText}
+                  onConvertId={handleNodeConvert}
+                  onEnterId={handleNodeEnter}
+                  onBackspaceId={handleNodeBackspace}
                   onClickFootnote={focusFootnoteInput}
                   onClickRef={focusRefInput}
                   onPasteImage={onPasteImage}

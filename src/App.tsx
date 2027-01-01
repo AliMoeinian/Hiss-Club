@@ -99,7 +99,7 @@ function PublicDocLayout({
                 className="hiss-doc-cta"
                 href="https://alimoeinian.top"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 alimoeinian.top ↗
               </a>
@@ -128,7 +128,7 @@ function PublicDocLayout({
       </main>
       <footer className="hiss-doc-footer">
         ساخته‌شده با عشق برای همه کسانی که دوست دارن بنویسند. ·{' '}
-        <a href="https://alimoeinian.top" target="_blank" rel="noreferrer">
+        <a href="https://alimoeinian.top" target="_blank" rel="noopener noreferrer">
           alimoeinian.top
         </a>
       </footer>

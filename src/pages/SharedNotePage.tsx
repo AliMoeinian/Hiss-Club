@@ -6,7 +6,18 @@ import { fetchSharedNote } from '../lib/shareApi';
 import { extractImageIdsFromMarkdown, getImagesMap } from '../lib/imageStore';
 import { renderMarkdownToHtml } from '../lib/markdown';
 import { countWords, estimateReadingMinutes, toPersianDigits } from '../lib/persianPolish';
-import type { SharedNote, StoredImage } from '../types';
+import type { PaperTheme, SharedNote, StoredImage } from '../types';
+
+const ALLOWED_THEMES = new Set<PaperTheme>([
+  'cream',
+  'sepia',
+  'sage',
+  'sky',
+  'blush',
+  'paper',
+  'night',
+  'slate',
+]);
 
 export const SharedNotePage: React.FC = () => {
   const { slug } = useParams();
@@ -21,7 +32,7 @@ export const SharedNotePage: React.FC = () => {
       .then(async (res) => {
         if (!mounted) return;
         setNote(res);
-        if (res?.theme) {
+        if (res?.theme && ALLOWED_THEMES.has(res.theme)) {
           document.documentElement.setAttribute('data-theme', res.theme);
         }
         if (res?.content) {

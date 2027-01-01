@@ -153,25 +153,245 @@ for (const w of TANWEEN_WORDS) {
 }
 
 // Protect code blocks, links, footnote markers, images, and table delimiters from mutation
+// Strictly O(N) linear scanner — immune to ReDoS on adversarial pasted inputs.
 function protectSegments(text: string): { masked: string; restore: (s: string) => string } {
   const tokens: string[] = [];
-  // One pass prevents nested masks. The delimiter never occurs in the source.
-  let start = '\uE000';
-  while (text.includes(start)) start += start;
-  const pattern = /```[\s\S]*?```|`[^`\n]+`|\\begin\{[\s\S]*?\\end\{[^}]+\}|:::table-latex[\s\S]*?:::|!\[[^\n]*?\]\([^)]+\)|\[(?:\^|@)[^\]]+\]|\{\{\/?font(?::[\w-]+)?\}\}|https?:\/\/[^\s]+|[\w.+-]{1,64}@[\w.-]{1,255}\.[a-z]{2,}|10\.\d{4,9}\/[^\s]+|\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/gi;
-  const masked = text.replace(pattern, value => {
+  const len = text.length;
+  // Find maximum consecutive \uE000 run in one linear pass so sentinel never collides.
+  let maxRun = 0;
+  let curRun = 0;
+  for (let k = 0; k < len; k++) {
+    if (text.charCodeAt(k) === 0xe000) {
+      if (++curRun > maxRun) maxRun = curRun;
+    } else {
+      curRun = 0;
+    }
+  }
+  const start = '\uE000'.repeat(maxRun + 1);
+  const noClose = new Set<string>();
+  const missOnLine = new Map<string, number>();
+
+  const findMulti = (needle: string, from: number): number => {
+    if (noClose.has(needle)) return -1;
+    const idx = text.indexOf(needle, from);
+    if (idx < 0) noClose.add(needle);
+    return idx;
+  };
+  const findSameLine = (needle: string, from: number, lineEnd: number): number => {
+    if (noClose.has(needle) || missOnLine.get(needle) === lineEnd) return -1;
+    const idx = text.indexOf(needle, from);
+    if (idx < 0) {
+      noClose.add(needle);
+      return -1;
+    }
+    if (idx >= lineEnd) {
+      missOnLine.set(needle, lineEnd);
+      return -1;
+    }
+    return idx;
+  };
+  const emit = (value: string): string => {
     const index = tokens.push(value) - 1;
-    return start + index.toString(16).replace(/\d/g, n => String.fromCharCode(71 + Number(n))) + '\uE001';
-  });
-  return {masked, restore(value) {
-    let index = 0;
-    const result = value.replace(new RegExp(start + '([a-fG-P]+)\\uE001', 'g'), (_, key: string) => {
-      const id = parseInt(key.replace(/[G-P]/g, c => String(c.charCodeAt(0)-71)), 16);
-      if (id !== index++) index = -Infinity;
-      return tokens[id] ?? '';
-    });
-    return index === tokens.length ? result : text;
-  }};
+    return start + index.toString(16).replace(/\d/g, (n) => String.fromCharCode(71 + Number(n))) + '\uE001';
+  };
+  const isEmailLocal = (c: number) =>
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 46 || c === 43 || c === 45;
+  const isWs = (c: number) => c === 32 || c === 9 || c === 10 || c === 13;
+
+  const out: string[] = [];
+  let plainStart = 0;
+  let i = 0;
+  let lineEnd = text.indexOf('\n');
+  if (lineEnd < 0) lineEnd = len;
+
+  const take = (end: number) => {
+    if (i > plainStart) out.push(text.slice(plainStart, i));
+    out.push(emit(text.slice(i, end)));
+    i = end;
+    plainStart = end;
+    while (lineEnd < i) {
+      const nextNl = text.indexOf('\n', i);
+      lineEnd = nextNl < 0 ? len : nextNl;
+    }
+  };
+
+  while (i < len) {
+    const ch = text[i];
+    if (ch === '\n') {
+      i++;
+      const nextNl = text.indexOf('\n', i);
+      lineEnd = nextNl < 0 ? len : nextNl;
+      continue;
+    }
+
+    if (ch === '`') {
+      if (text.startsWith('```', i)) {
+        const close = findMulti('```', i + 3);
+        if (close >= 0) {
+          take(close + 3);
+          continue;
+        }
+      } else {
+        const close = findSameLine('`', i + 1, lineEnd);
+        if (close > i + 1) {
+          take(close + 1);
+          continue;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '\\') {
+      if (text.startsWith('\\begin{', i)) {
+        const envEnd = findSameLine('}', i + 7, lineEnd);
+        if (envEnd > i + 7 && envEnd - (i + 7) <= 32) {
+          const endTag = '\\end{' + text.slice(i + 7, envEnd) + '}';
+          const close = findMulti(endTag, envEnd + 1);
+          if (close >= 0) {
+            take(close + endTag.length);
+            continue;
+          }
+        }
+      } else if (text.startsWith('\\(', i)) {
+        const close = findMulti('\\)', i + 2);
+        if (close >= 0) {
+          take(close + 2);
+          continue;
+        }
+      } else if (text.startsWith('\\[', i)) {
+        const close = findMulti('\\]', i + 2);
+        if (close >= 0) {
+          take(close + 2);
+          continue;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === ':' && text.startsWith(':::table-latex', i)) {
+      const close = findMulti(':::', i + 14);
+      if (close >= 0) {
+        take(close + 3);
+        continue;
+      }
+      i += 14;
+      continue;
+    }
+
+    if (ch === '!' && text[i + 1] === '[') {
+      const sep = findSameLine('](', i + 2, lineEnd);
+      if (sep >= 0) {
+        const close = findSameLine(')', sep + 2, lineEnd);
+        if (close > sep + 2) {
+          take(close + 1);
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+
+    if (ch === '[' && (text[i + 1] === '^' || text[i + 1] === '@')) {
+      const close = findSameLine(']', i + 2, lineEnd);
+      if (close > i + 2) {
+        take(close + 1);
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+
+    if (ch === '{' && text[i + 1] === '{') {
+      const slice = text.slice(i, i + 40);
+      const fm = /^(?:\{\{\/font\}\}|\{\{font:[\w-]{1,24}\}\})/.exec(slice);
+      if (fm) {
+        take(i + fm[0].length);
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+
+    if (ch === '$') {
+      if (text[i + 1] === '$') {
+        const close = findMulti('$$', i + 2);
+        if (close > i + 2) {
+          take(close + 2);
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      const close = findSameLine('$', i + 1, lineEnd);
+      if (close > i + 1) {
+        take(close + 1);
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    if ((ch === 'h' || ch === 'H') && /^https?:\/\/\S/i.test(text.slice(i, i + 9))) {
+      let end = i + 8;
+      while (end < len && !isWs(text.charCodeAt(end))) end++;
+      take(end);
+      continue;
+    }
+
+    if (ch === '1' && text.startsWith('10.', i)) {
+      const dm = /^10\.\d{4,9}\/[^\s]+/.exec(text.slice(i, Math.min(len, i + 256)));
+      if (dm) {
+        take(i + dm[0].length);
+        continue;
+      }
+    }
+
+    const code = text.charCodeAt(i);
+    if (isEmailLocal(code) && (i === 0 || !isEmailLocal(text.charCodeAt(i - 1)))) {
+      const atIdx = findSameLine('@', i + 1, lineEnd);
+      if (atIdx > i && atIdx - i <= 64) {
+        const em = /^[\w.+-]{1,64}@[\w.-]{1,255}\.[a-z]{2,}/i.exec(
+          text.slice(i, Math.min(len, atIdx + 270)),
+        );
+        if (em) {
+          take(i + em[0].length);
+          continue;
+        }
+      }
+    }
+
+    i++;
+  }
+
+  if (plainStart < len) out.push(text.slice(plainStart));
+  const masked = out.join('');
+
+  return {
+    masked,
+    restore(value: string) {
+      if (tokens.length === 0) return value;
+      const parts: string[] = [];
+      let cursor = 0;
+      let index = 0;
+      while (cursor < value.length) {
+        const hit = value.indexOf(start, cursor);
+        if (hit < 0) break;
+        const end = value.indexOf('\uE001', hit + start.length);
+        if (end < 0) return text;
+        const key = value.slice(hit + start.length, end);
+        if (!/^[a-fG-P]+$/.test(key)) return text;
+        const id = parseInt(key.replace(/[G-P]/g, (c) => String(c.charCodeAt(0) - 71)), 16);
+        if (id !== index++) return text;
+        parts.push(value.slice(cursor, hit), tokens[id] ?? '');
+        cursor = end + 1;
+      }
+      if (index !== tokens.length) return text;
+      parts.push(value.slice(cursor));
+      return parts.join('');
+    },
+  };
 }
 
 export const DEFAULT_POLISH_OPTIONS: PolishOptions = {

@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/Version-0.7.0-B85D32?style=flat-square&labelColor=1E1A16)
+![Version](https://img.shields.io/badge/Version-0.7.1-B85D32?style=flat-square&labelColor=1E1A16)
 ![Language](https://img.shields.io/badge/Language-Persian%20(RTL%20Only)-2F6653?style=flat-square&labelColor=1E1A16)
 ![Architecture](https://img.shields.io/badge/Storage-Local--First-6F675C?style=flat-square&labelColor=1E1A16)
 ![Stack](https://img.shields.io/badge/React%2019-TypeScript%20%2B%20Vite%206-1E1A16?style=flat-square&labelColor=F0E9DC)
@@ -158,6 +158,18 @@ node scripts/build-spell-assets.mjs <path-to-ghalatyab-upstream-files>
 <div dir="rtl">
 
 ---
+
+## تغییرات نسخه ۰.۷.۱ (`v0.7.1`)
+
+- **سخت‌سازی امنیتی سمت کلاینت (`tests/security.test.ts`):**
+  - جایگزینی اسکنرهای `protectSegments`، `splitFontSpans`، لینک‌های مارک‌داون و `extractImageIdsFromMarkdown` با الگوریتم‌های خطی `O(N)` بدون backtracking برای حذف کامل ریسک `ReDoS` (کاهش زمان پردازش ورودی مخرب از ۱۸ ثانیه به چند میلی‌ثانیه)
+  - سخت‌سازی خواندن فایل‌های `.xlsx` با `Unzip`/`UnzipInflate` جریانی، سقف واقعی ۲۴MB روی بایت‌های بازشده (ضد ZIP Bomb)، رد کردن مسیرهای `..`، مسدودسازی `<!DOCTYPE>`/`<!ENTITY>` و اعتبارسنجی اندیس‌های `sharedStrings`
+  - غیرفعال‌سازی واقعی کلاینت Supabase در کد تا تنظیم متغیرهای محیطی لینک عمومی را فعال نکند، همراه با اعتبارسنجی `slug`/`theme` و `Object.hasOwn`
+  - اعتبارسنجی زمان اجرای `loadSettings()`/`loadProfile()`، مسدودسازی کلیدهای `constructor`/`prototype`/`__proto__` در schema پشتیبان، بررسی `magic bytes` تصاویر PNG/JPEG/WebP، پاک‌سازی نام فایل‌های خروجی، اعتبارسنجی پیام‌های `spellWorker` و استفاده از `Object.hasOwn` در `proposalExport` و `spellcheck`
+  - افزودن هدرهای `Cross-Origin-Opener-Policy: same-origin`، `Cross-Origin-Resource-Policy: same-origin`، `X-Permitted-Cross-Domain-Policies: none` و ارتقای لینک‌های خارجی به `rel="noopener noreferrer"`
+- **بهینه‌سازی سرعت بدون حذف هیچ قابلیت:**
+  - سبک‌سازی CSS فونت‌ها با واردکردن فقط زیرمجموعه‌های `arabic`/`latin` و حذف وزن استفاده‌نشده `vazirmatn/300` (کاهش `@font-face` از ۷۸ به ۳۴ و کاهش حجم `index-*.css` از `111.45 KB` به `89.51 KB`)
+  - توقف تایمر دموهای صفحه اصلی هنگام خروج از دید (`IntersectionObserver`)، جلوگیری از بازرندر اضافی بلوک‌ها با `React.memo` و کالبک‌های پایدار، کش `WeakMap` برای شمارش کلمات هر بلوک، جست‌وجوی `O(1)` مکان‌نما و حذف `JSON.stringify` اضافی در `handlePolish`
 
 ## تغییرات نسخه ۰.۷.۰ (`v0.7.0`)
 

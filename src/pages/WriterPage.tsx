@@ -122,6 +122,34 @@ export function WriterPage(props:WriterPageProps){
 }
 
 const EMPTY_WORDS: string[] = [];
+const NODE_WORD_CACHE = new WeakMap<DocNode, number>();
+const ENTRY_WORD_CACHE = new WeakMap<FootnoteEntry | ReferenceEntry, number>();
+
+function countSingleNodeWords(node: DocNode): number {
+  const cached = NODE_WORD_CACHE.get(node);
+  if (cached !== undefined) return cached;
+  let total = 0;
+  if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'blockquote') {
+    total = countWords(node.text);
+  } else if (node.type === 'image') {
+    total = countWords(node.caption);
+  } else if (node.type === 'table') {
+    total =
+      countWords(node.table.caption) +
+      node.table.headers.reduce((s, h) => s + countWords(h), 0) +
+      node.table.rows.reduce((s, r) => s + r.reduce((rs, c) => rs + countWords(c), 0), 0);
+  }
+  NODE_WORD_CACHE.set(node, total);
+  return total;
+}
+
+function countEntryWords(entry: FootnoteEntry | ReferenceEntry): number {
+  const cached = ENTRY_WORD_CACHE.get(entry);
+  if (cached !== undefined) return cached;
+  const total = countWords(entry.text);
+  ENTRY_WORD_CACHE.set(entry, total);
+  return total;
+}
 
 function buildProposalPatch(proposal: NonNullable<WritingDoc['proposal']>, fields: Record<string, string>) {
   return {
@@ -310,13 +338,13 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
 
   useEffect(() => {
     if (activeDoc.proposal) return;
-    const ids = extractImageIdsFromMarkdown(activeDoc.content || '');
-    activeStructure.nodes.forEach((n) => {
+    const ids: string[] = [];
+    for (const n of activeStructure.nodes) {
       if (n.type === 'image' && n.src.startsWith('hiss-img:')) {
         ids.push(n.src.slice('hiss-img:'.length));
       }
-    });
-    const missing=ids.filter(id=>!imagesMap[id]);
+    }
+    const missing = ids.filter((id) => !imagesMap[id]);
     if (missing.length === 0) return;
     let alive = true;
     getImagesMap(missing).then((map) => {
@@ -325,7 +353,7 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     return () => {
       alive = false;
     };
-  }, [activeDoc.content, activeStructure.nodes, previewMode]);
+  }, [activeStructure.nodes, activeDoc.proposal, previewMode, imagesMap]);
 
   useEffect(() => {
     if (!sprintRunning || sprintSec === null) return;
@@ -604,31 +632,52 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     const nextNodes: DocNode[] = prevNodes.map((n) => {
       if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote') {
         const polished = run(n.text);
-        if (polished !== n.text) {
-          const ranges = findPolishDiffRanges(n.text, polished);
-          if (ranges.length) diffByNodeId[n.id] = ranges;
-        }
+        if (polished === n.text) return n;
+        const ranges = findPolishDiffRanges(n.text, polished);
+        if (ranges.length) diffByNodeId[n.id] = ranges;
         return { ...n, text: polished };
       }
-      if (n.type === 'image') return { ...n, caption: run(n.caption) };
+      if (n.type === 'image') {
+        const nextCaption = run(n.caption);
+        return nextCaption === n.caption ? n : { ...n, caption: nextCaption };
+      }
       if (n.type === 'table') {
+        const nextCaption = run(n.table.caption);
+        const nextHeaders = n.table.headers.map(run);
+        const nextRows = n.table.rows.map((r) => r.map(run));
+        const same =
+          nextCaption === n.table.caption &&
+          nextHeaders.every((h, idx) => h === n.table.headers[idx]) &&
+          nextRows.every((r, rIdx) => r.every((c, cIdx) => c === n.table.rows[rIdx][cIdx]));
+        if (same) return n;
         return {
           ...n,
           table: {
             ...n.table,
-            caption: run(n.table.caption),
-            headers: n.table.headers.map(run),
-            rows: n.table.rows.map((r) => r.map(run)),
+            caption: nextCaption,
+            headers: nextHeaders,
+            rows: nextRows,
           },
         };
       }
       return n;
     });
-    const nextFootnotes = prevFootnotes.map((f) => ({ ...f, text: run(f.text) }));
-    const nextRefs = prevRefs.map((r) => ({ ...r, text: run(r.text) }));
+    const nextFootnotes = prevFootnotes.map((f) => {
+      const nextText = run(f.text);
+      return nextText === f.text ? f : { ...f, text: nextText };
+    });
+    const nextRefs = prevRefs.map((r) => {
+      const nextText = run(r.text);
+      return nextText === r.text ? r : { ...r, text: nextText };
+    });
 
     const total = hs + tn + ar + qt + el + pt + sp + lw + dg;
-    if (total === 0 && nextTitle===prevTitle && JSON.stringify(nextNodes)===JSON.stringify(prevNodes) && JSON.stringify(nextFootnotes)===JSON.stringify(prevFootnotes) && JSON.stringify(nextRefs)===JSON.stringify(prevRefs)) {
+    const unchanged =
+      nextTitle === prevTitle &&
+      nextNodes.every((n, i) => n === prevNodes[i]) &&
+      nextFootnotes.every((f, i) => f === prevFootnotes[i]) &&
+      nextRefs.every((r, i) => r === prevRefs[i]);
+    if (total === 0 && unchanged) {
       showToast(
         repeated.size > 0
           ? `متن تمیز است. کلمات تکراری: ${Array.from(repeated).slice(0, 3).join('، ')}`
@@ -855,7 +904,14 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [proposal, previewMode, cycleFocusScope, handlePolish, showToast,library.busy,fontPickerOpen,sectionPickerOpen]);
 
-  const wordCount = useMemo(() => countWords(activeDoc.content || ''), [activeDoc.content]);
+  const wordCount = useMemo(() => {
+    if (proposal) return countWords(activeDoc.content || '');
+    let total = 0;
+    for (const n of activeStructure.nodes) total += countSingleNodeWords(n);
+    for (const f of activeStructure.footnotes) total += countEntryWords(f);
+    for (const r of activeStructure.references) total += countEntryWords(r);
+    return total;
+  }, [proposal, activeDoc.content, activeStructure]);
   const charCount = (activeDoc.content || '').length;
   const readingMins = estimateReadingMinutes(wordCount);
   const [quickIssues,setQuickIssues]=useState(0)

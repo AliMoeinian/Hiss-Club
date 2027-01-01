@@ -21,7 +21,10 @@ export async function boot() {
   for (const key of keys()) {
     const data = localStorage.getItem(key);
     if (!data) continue;
-    const change = JSON.parse(data) as Change;
+    const change = JSON.parse(data) as Partial<Change>;
+    if (!change || typeof change !== 'object' || !change.base || typeof change.base.epoch !== 'string') {
+      throw Error('invalid pending journal');
+    }
     if (change.base.epoch !== state.epoch) {
       localStorage.removeItem(key);
       continue;

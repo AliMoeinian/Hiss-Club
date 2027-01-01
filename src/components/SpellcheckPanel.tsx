@@ -279,7 +279,7 @@ export const SpellcheckPanel: React.FC<SpellcheckPanelProps> = ({
                 <a
                   href="https://github.com/mallahyari/ghalatyab"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="underline"
                 >
                   Ghalatyab
@@ -288,7 +288,7 @@ export const SpellcheckPanel: React.FC<SpellcheckPanelProps> = ({
                 <a
                   href="https://github.com/roshan-research/hazm"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="underline"
                 >
                   Hazm

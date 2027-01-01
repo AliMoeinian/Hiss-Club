@@ -1,9 +1,31 @@
-import type { EditorSettings, LocalProfile, WritingDoc } from '../types';
+import type {
+  DigitStyle,
+  EditorSettings,
+  FontScale,
+  LocalProfile,
+  MeasureWidth,
+  PaperStyle,
+  PaperTheme,
+  WritingDoc,
+} from '../types';
+import { isFontFamilyId } from './fonts';
 
 export const DOCS_KEY = 'hissclub_docs_v1';
 export const SETTINGS_KEY = 'hissclub_settings_v1';
 export const ACTIVE_ID_KEY = 'hissclub_active_doc_v1';
 export const PROFILE_KEY = 'hissclub_profile_v1';
+
+const THEMES = new Set<PaperTheme>(['cream', 'sepia', 'sage', 'sky', 'blush', 'paper', 'night', 'slate']);
+const PAPER_STYLES = new Set<PaperStyle>(['plain', 'lined', 'notebook', 'dotted', 'grid', 'kraft']);
+const FOCUS_SCOPES = new Set(['off', 'paragraph', 'sentence']);
+const FONT_SCALES = new Set<FontScale>(['sm', 'md', 'lg', 'xl']);
+const MEASURES = new Set<MeasureWidth>(['narrow', 'comfortable', 'wide']);
+const DIGIT_STYLES = new Set<DigitStyle>(['fa', 'en', 'keep']);
+const DEGREES = new Set(['bachelor', 'master', 'phd']);
+
+function stripControlChars(input: string): string {
+  return input.replace(/[\x00-\x1f\x7f]+/g, '');
+}
 
 export const DEFAULT_SETTINGS: EditorSettings = {
   theme: 'cream',
@@ -61,11 +83,23 @@ export function loadProfile(): LocalProfile | null {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as LocalProfile;
-    if (parsed && typeof parsed.name === 'string' && parsed.name.trim()) {
-      if (!['bachelor','master','phd'].includes(parsed.degree ?? '')) delete parsed.degree;
-      return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    if (typeof record.name !== 'string') return null;
+    const cleanName = stripControlChars(record.name).trim().slice(0, 64);
+    if (!cleanName) return null;
+    const profile: LocalProfile = {
+      name: cleanName,
+      createdAt:
+        typeof record.createdAt === 'string' && Number.isFinite(Date.parse(record.createdAt))
+          ? record.createdAt
+          : new Date().toISOString(),
+    };
+    if (typeof record.degree === 'string' && DEGREES.has(record.degree)) {
+      profile.degree = record.degree as LocalProfile['degree'];
     }
+    return profile;
   } catch {
     // ignore
   }
@@ -73,9 +107,11 @@ export function loadProfile(): LocalProfile | null {
 }
 
 export function saveProfile(name: string, degree?: LocalProfile['degree']): LocalProfile {
+  const cleanName = stripControlChars(name).trim().slice(0, 64);
+  const safeDegree = degree && DEGREES.has(degree) ? degree : undefined;
   const profile: LocalProfile = {
-    name: name.trim(),
-    degree,
+    name: cleanName,
+    degree: safeDegree,
     createdAt: loadProfile()?.createdAt ?? new Date().toISOString(),
   };
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -118,7 +154,49 @@ export function saveActiveDocId(id: string): void {
 export function loadSettings(): EditorSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<EditorSettings>) };
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return DEFAULT_SETTINGS;
+    const s = parsed as Record<string, unknown>;
+    return {
+      theme:
+        typeof s.theme === 'string' && THEMES.has(s.theme as PaperTheme)
+          ? (s.theme as PaperTheme)
+          : DEFAULT_SETTINGS.theme,
+      paperStyle:
+        typeof s.paperStyle === 'string' && PAPER_STYLES.has(s.paperStyle as PaperStyle)
+          ? (s.paperStyle as PaperStyle)
+          : DEFAULT_SETTINGS.paperStyle,
+      focusScope:
+        typeof s.focusScope === 'string' && FOCUS_SCOPES.has(s.focusScope)
+          ? (s.focusScope as EditorSettings['focusScope'])
+          : DEFAULT_SETTINGS.focusScope,
+      typewriterMode:
+        typeof s.typewriterMode === 'boolean' ? s.typewriterMode : DEFAULT_SETTINGS.typewriterMode,
+      showLineStats:
+        typeof s.showLineStats === 'boolean' ? s.showLineStats : DEFAULT_SETTINGS.showLineStats,
+      fontScale:
+        typeof s.fontScale === 'string' && FONT_SCALES.has(s.fontScale as FontScale)
+          ? (s.fontScale as FontScale)
+          : DEFAULT_SETTINGS.fontScale,
+      fontFamily:
+        typeof s.fontFamily === 'string' && isFontFamilyId(s.fontFamily)
+          ? s.fontFamily
+          : DEFAULT_SETTINGS.fontFamily,
+      measureWidth:
+        typeof s.measureWidth === 'string' && MEASURES.has(s.measureWidth as MeasureWidth)
+          ? (s.measureWidth as MeasureWidth)
+          : DEFAULT_SETTINGS.measureWidth,
+      digitStyle:
+        typeof s.digitStyle === 'string' && DIGIT_STYLES.has(s.digitStyle as DigitStyle)
+          ? (s.digitStyle as DigitStyle)
+          : DEFAULT_SETTINGS.digitStyle,
+      spellcheck: typeof s.spellcheck === 'boolean' ? s.spellcheck : DEFAULT_SETTINGS.spellcheck,
+      spellcheckInformal:
+        typeof s.spellcheckInformal === 'boolean'
+          ? s.spellcheckInformal
+          : DEFAULT_SETTINGS.spellcheckInformal,
+    };
   } catch {
     // ignore
   }
@@ -130,11 +208,16 @@ export function saveSettings(settings: EditorSettings): void {
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
+  const safeName =
+    stripControlChars(filename)
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/^\.+/, '')
+      .trim() || 'hissclub.txt';
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = safeName;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -142,10 +225,13 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
 }
 
 export function safeFilename(title: string, ext: string): string {
-  const cleaned = (title || 'یادداشت-هیس')
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, '-')
-    .slice(0, 60);
-  return `${cleaned}.${ext}`;
+  const safeExt = ext.replace(/[^a-z0-9]/gi, '').slice(0, 10) || 'txt';
+  const cleaned =
+    stripControlChars(title || 'یادداشت-هیس')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, '-')
+      .replace(/^[.-]+/, '')
+      .slice(0, 60) || 'یادداشت-هیس';
+  return `${cleaned}.${safeExt}`;
 }

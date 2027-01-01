@@ -233,7 +233,11 @@ function populate(
     }
     const bold = elements(source, 'b').some((n) => n.getAttributeNS(W, 'val') !== '0');
     const value = pattern.replace(/\{(\w+)\}/g, (_, k: string) =>
-      /^(sign\d+|member\d+|approval|teacherEthics)$/.test(k) ? '' : (values[k] ?? ''),
+      /^(sign\d+|member\d+|approval|teacherEthics)$/.test(k)
+        ? ''
+        : Object.hasOwn(values, k)
+          ? values[k]
+          : '',
     );
     const answer = /^\{answer\d+\}$/.test(pattern);
     const bibliography = pattern === (degree === 'bachelor' ? '{answer4}' : '{answer9}');
@@ -306,8 +310,10 @@ export async function downloadProposal(proposal: Proposal) {
   const response = await fetch('/proposals/' + (proposal.degree === 'bachelor' ? 'b' : 'g') + '.docx');
   if (!response.ok) throw Error('Missing proposal template');
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
-  const parse = (name: string) =>
-    new DOMParser().parseFromString(strFromU8(files[name]), 'application/xml');
+  const parse = (name: string) => {
+    if (!Object.hasOwn(files, name)) throw Error('Missing template part');
+    return new DOMParser().parseFromString(strFromU8(files[name]), 'application/xml');
+  };
   function save(name: string, node: Node) {
     files[name] = strToU8(
       new XMLSerializer().serializeToString(node).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''),
@@ -375,10 +381,12 @@ export async function downloadProposal(proposal: Proposal) {
   const link = document.createElement('a');
   link.href = url;
   link.download =
-    ('پروپوزال ' + degrees[proposal.degree] + ' ' + (proposal.fields.title || ''))
+    (('پروپوزال ' + degrees[proposal.degree] + ' ' + (proposal.fields.title || ''))
+      .replace(/[\x00-\x1f\x7f]+/g, '')
       .trim()
       .replace(/[\\/:*?"<>|]/g, '-')
-      .slice(0, 100) + '.docx';
+      .replace(/^\.+/, '')
+      .slice(0, 100) || 'پروپوزال') + '.docx';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

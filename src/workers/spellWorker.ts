@@ -46,16 +46,30 @@ function loadEngine(): Promise<SpellEngine> {
 
 self.onmessage = async (event: MessageEvent<CheckRequest>) => {
   const msg = event.data;
-  if (!msg || msg.type !== 'check') return;
+  if (
+    !msg ||
+    typeof msg !== 'object' ||
+    msg.type !== 'check' ||
+    typeof msg.reqId !== 'number' ||
+    !Array.isArray(msg.blocks)
+  ) {
+    return;
+  }
+  const safeBlocks = msg.blocks.slice(0, 2000);
+  const safeIgnored = Array.isArray(msg.ignoredWords)
+    ? msg.ignoredWords.filter((w): w is string => typeof w === 'string').slice(0, 500)
+    : [];
+  const informalMode = Boolean(msg.informalMode);
   try {
     const engine = await loadEngine();
     const issues: SpellIssue[] = [];
-    for (const block of msg.blocks) {
+    for (const block of safeBlocks) {
       if (issues.length >= 200) break;
+      if (!block || typeof block.id !== 'string' || typeof block.text !== 'string') continue;
       const found = engine.checkBlock(block.id, block.text, {
-        blockLabel: block.label,
-        informalMode: msg.informalMode,
-        ignoredWords: msg.ignoredWords,
+        blockLabel: typeof block.label === 'string' ? block.label : undefined,
+        informalMode,
+        ignoredWords: safeIgnored,
         maxIssuesPerBlock: 60,
       });
       for (const it of found) {

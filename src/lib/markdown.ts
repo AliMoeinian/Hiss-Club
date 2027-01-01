@@ -1,5 +1,5 @@
 import type { ParsedTable, StoredImage, TableStyle } from '../types';
-import { getFontOption, isFontFamilyId, stripFontMarkers } from './fonts';
+import { getFontOption, splitFontSpans, stripFontMarkers } from './fonts';
 import { toEnglishDigits, toPersianDigits } from './persianPolish';
 
 export interface NestedListItem {
@@ -387,6 +387,89 @@ export function parseDocumentBlocks(source: string): ParsedDocument {
   return { blocks, footnotes, references };
 }
 
+function replaceSafeLinks(html: string): string {
+  const parts: string[] = [];
+  let i = 0;
+  let plainStart = 0;
+  let noCloseBracket = false;
+  let noCloseParen = false;
+  while (i < html.length) {
+    const open = html.indexOf('[', i);
+    if (open < 0 || noCloseBracket || noCloseParen) break;
+    const mid = html.indexOf('](', open + 1);
+    if (mid < 0) {
+      noCloseBracket = true;
+      break;
+    }
+    if (mid === open + 1 || html.slice(open + 1, mid).includes(']')) {
+      i = open + 1;
+      continue;
+    }
+    const urlStart = mid + 2;
+    const isHttp = html.startsWith('http://', urlStart) || html.startsWith('https://', urlStart);
+    if (!isHttp) {
+      i = open + 1;
+      continue;
+    }
+    const close = html.indexOf(')', urlStart);
+    if (close < 0) {
+      noCloseParen = true;
+      break;
+    }
+    const url = html.slice(urlStart, close);
+    if (/\s/.test(url) || url.length < 10) {
+      i = open + 1;
+      continue;
+    }
+    const label = html.slice(open + 1, mid);
+    parts.push(
+      html.slice(plainStart, open),
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+    );
+    i = close + 1;
+    plainStart = i;
+  }
+  if (plainStart === 0) return html;
+  parts.push(html.slice(plainStart));
+  return parts.join('');
+}
+
+function renderInlineSegment(
+  escaped: string,
+  fnMap: Map<string, FootnoteItem>,
+  refNums: Set<string>,
+): string {
+  // Mask inline code spans FIRST so links/bold/italic/markers inside `code` remain literal.
+  const codeTokens: string[] = [];
+  let out = escaped.replace(/`([^`\n]+)`/g, (_, code: string) => {
+    const idx = codeTokens.push(`<code>${code}</code>`) - 1;
+    return `\uE010${idx}\uE011`;
+  });
+  // Bold & italic
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  // Footnote references: ALWAYS PERSIAN digit superscript inside body text!
+  out = out.replace(/\[\^([^\]]+)\]/g, (_, key) => {
+    const fn = fnMap.get(key.trim());
+    const fa = fn ? fn.faNumber : toPersianDigits(key);
+    const id = fn ? fn.enNumber : String(key).replace(/[^\w-]/g, '') || '0';
+    return `<sup class="hiss-fn-ref"><a href="#hiss-fn-${id}" id="hiss-ref-${id}">${fa}</a></sup>`;
+  });
+  // Academic reference brackets `[1]` ONLY when matching an actual defined reference!
+  if (refNums.size > 0) {
+    out = out.replace(/\[(\d+)\]/g, (m, num) => {
+      if (!refNums.has(num)) return m;
+      return `<span class="hiss-cite-ref"><a href="#hiss-ref-item-${num}">[${toPersianDigits(num)}]</a></span>`;
+    });
+  }
+  // Safe links (strictly O(N) non-backtracking parser; input is already HTML-escaped)
+  out = replaceSafeLinks(out);
+  if (codeTokens.length > 0) {
+    out = out.replace(/\uE010(\d+)\uE011/g, (_, idx: string) => codeTokens[Number(idx)] ?? '');
+  }
+  return out;
+}
+
 function renderInlineHtml(
   raw: string,
   fnMap: Map<string, FootnoteItem>,
@@ -405,38 +488,18 @@ function renderInlineHtml(
     }
     return pieces.join('');
   }
-  let out = escapeHtml(raw);
-  // Inline per-selection font spans (strict allowlist — zero XSS risk!)
-  out = out.replace(/\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}/g, (match, id: string, inner: string) => {
-    if (!isFontFamilyId(id)) return match;
-    const css = getFontOption(id).cssFamily.replace(/"/g, '&quot;');
-    return `<span class="hiss-font-span" style="font-family:${css}">${inner}</span>`;
-  });
-  // Inline code
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // Bold & italic
-  out = out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-  out = out.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
-  // Footnote references: ALWAYS PERSIAN digit superscript inside body text!
-  out = out.replace(/\[\^([^\]]+)\]/g, (_, key) => {
-    const fn = fnMap.get(key.trim());
-    const fa = fn ? fn.faNumber : toPersianDigits(key);
-    const id = fn ? fn.enNumber : String(key).replace(/[^\w-]/g, '') || '0';
-    return `<sup class="hiss-fn-ref"><a href="#hiss-fn-${id}" id="hiss-ref-${id}">${fa}</a></sup>`;
-  });
-  // Academic reference brackets `[1]` ONLY when matching an actual defined reference!
-  if (refNums.size > 0) {
-    out = out.replace(/\[(\d+)\]/g, (m, num) => {
-      if (!refNums.has(num)) return m;
-      return `<span class="hiss-cite-ref"><a href="#hiss-ref-item-${num}">[${toPersianDigits(num)}]</a></span>`;
-    });
-  }
-  // Safe links
-  out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
-  );
-  return out;
+  // Strip private sentinel chars if user pasted raw \uE010/\uE011 before inserting code placeholders.
+  const sanitized = raw.replace(/[\uE010\uE011]/g, '');
+  // Split inline font spans in strict O(N) (allowlist-checked inside splitFontSpans — zero XSS risk!)
+  return splitFontSpans(sanitized)
+    .map((seg) => {
+      if (seg.kind === 'font') {
+        const css = getFontOption(seg.fontId).cssFamily.replace(/"/g, '&quot;');
+        return `<span class="hiss-font-span" style="font-family:${css}">${renderInlineSegment(escapeHtml(seg.text), fnMap, refNums)}</span>`;
+      }
+      return renderInlineSegment(escapeHtml(seg.text), fnMap, refNums);
+    })
+    .join('');
 }
 
 export function renderMarkdownToHtml(

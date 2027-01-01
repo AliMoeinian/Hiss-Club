@@ -32,6 +32,9 @@ test('S02 security headers file includes CSP and clickjacking protections', asyn
     'Referrer-Policy: no-referrer',
     'Permissions-Policy:',
     'X-Frame-Options: DENY',
+    'Cross-Origin-Opener-Policy: same-origin',
+    'Cross-Origin-Resource-Policy: same-origin',
+    'X-Permitted-Cross-Domain-Policies: none',
     'X-Robots-Tag: noindex, nofollow',
   ]) {
     expect(headers).toContain(required);

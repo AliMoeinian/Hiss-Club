@@ -13,7 +13,7 @@ import {
   WidthType,
 } from 'docx';
 import type { FontFamilyId, WritingDoc } from '../types';
-import { getFontOption, isFontFamilyId } from './fonts';
+import { getFontOption, splitFontSpans } from './fonts';
 import {
   dataUrlToUint8Array,
   extractImageIdsFromMarkdown,
@@ -35,72 +35,71 @@ function buildTextRuns(
   fnMap: Map<string, FootnoteItem>,
   baseOpts: { bold?: boolean; italics?: boolean; color?: string } = {},
 ): TextRun[] {
-  // Split on inline font spans {{font:id}}...{{/font}}, bold **...**, italic *...*, inline code `...`, and footnote [^key]
-  const tokenRe = /(\{\{font:[\w-]+\}\}[\s\S]*?\{\{\/font\}\}|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\^[^\]]+\])/g;
-  const parts = raw.split(tokenRe);
   const runs: TextRun[] = [];
-
-  for (const part of parts) {
-    if (!part) continue;
-
-    const fontMatch = part.match(/^\{\{font:([\w-]+)\}\}([\s\S]*?)\{\{\/font\}\}$/);
-    if (fontMatch && isFontFamilyId(fontMatch[1])) {
-      const spanFont = getFontOption(fontMatch[1]).docxName;
-      runs.push(...buildTextRuns(fontMatch[2], spanFont, sizeHalfPt, fnMap, baseOpts));
+  for (const seg of splitFontSpans(raw)) {
+    if (seg.kind === 'font') {
+      const spanFont = getFontOption(seg.fontId).docxName;
+      runs.push(...buildTextRuns(seg.text, spanFont, sizeHalfPt, fnMap, baseOpts));
       continue;
     }
+    // Split on bold **...**, italic *...*, inline code `...`, and footnote [^key]
+    const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[\^[^\]]+\])/g;
+    const parts = seg.text.split(tokenRe);
+    for (const part of parts) {
+      if (!part) continue;
 
-    const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
-    if (fnMatch) {
-      const fn = fnMap.get(fnMatch[1].trim());
-      // STRICT rule: Persian superscript digit inside body text!
+      const fnMatch = part.match(/^\[\^([^\]]+)\]$/);
+      if (fnMatch) {
+        const fn = fnMap.get(fnMatch[1].trim());
+        // STRICT rule: Persian superscript digit inside body text!
+        runs.push(
+          new TextRun({
+            text: fn ? fn.faNumber : toPersianDigits(fnMatch[1]),
+            superScript: true,
+            font: { ascii: fontName, hAnsi: fontName, cs: fontName },
+            size: Math.max(14, sizeHalfPt - 4),
+            color: 'B85D32',
+            rightToLeft: true,
+          }),
+        );
+        continue;
+      }
+
+      if (part.startsWith('**') && part.endsWith('**')) {
+        runs.push(...buildTextRuns(part.slice(2, -2), fontName, sizeHalfPt, fnMap, { ...baseOpts, bold: true }));
+        continue;
+      }
+
+      if (part.startsWith('*') && part.endsWith('*')) {
+        runs.push(...buildTextRuns(part.slice(1, -1), fontName, sizeHalfPt, fnMap, { ...baseOpts, italics: true, color: baseOpts.color || '4A453E' }));
+        continue;
+      }
+
+      if (part.startsWith('`') && part.endsWith('`')) {
+        runs.push(
+          new TextRun({
+            text: part.slice(1, -1),
+            font: { ascii: 'Consolas', hAnsi: 'Consolas', cs: fontName },
+            size: sizeHalfPt - 2,
+            shading: { fill: 'F2EFE9' },
+            rightToLeft: false,
+          }),
+        );
+        continue;
+      }
+
       runs.push(
         new TextRun({
-          text: fn ? fn.faNumber : toPersianDigits(fnMatch[1]),
-          superScript: true,
+          text: part,
+          bold: baseOpts.bold,
+          italics: baseOpts.italics,
           font: { ascii: fontName, hAnsi: fontName, cs: fontName },
-          size: Math.max(14, sizeHalfPt - 4),
-          color: 'B85D32',
+          size: sizeHalfPt,
+          color: baseOpts.color || '1E1A16',
           rightToLeft: true,
         }),
       );
-      continue;
     }
-
-    if (part.startsWith('**') && part.endsWith('**')) {
-      runs.push(...buildTextRuns(part.slice(2, -2), fontName, sizeHalfPt, fnMap, { ...baseOpts, bold: true }));
-      continue;
-    }
-
-    if (part.startsWith('*') && part.endsWith('*')) {
-      runs.push(...buildTextRuns(part.slice(1, -1), fontName, sizeHalfPt, fnMap, { ...baseOpts, italics: true, color: baseOpts.color || '4A453E' }));
-      continue;
-    }
-
-    if (part.startsWith('`') && part.endsWith('`')) {
-      runs.push(
-        new TextRun({
-          text: part.slice(1, -1),
-          font: { ascii: 'Consolas', hAnsi: 'Consolas', cs: fontName },
-          size: sizeHalfPt - 2,
-          shading: { fill: 'F2EFE9' },
-          rightToLeft: false,
-        }),
-      );
-      continue;
-    }
-
-    runs.push(
-      new TextRun({
-        text: part,
-        bold: baseOpts.bold,
-        italics: baseOpts.italics,
-        font: { ascii: fontName, hAnsi: fontName, cs: fontName },
-        size: sizeHalfPt,
-        color: baseOpts.color || '1E1A16',
-        rightToLeft: true,
-      }),
-    );
   }
 
   return runs;

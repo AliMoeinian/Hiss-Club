@@ -94,3 +94,42 @@ export function isFontFamilyId(value: string): value is FontFamilyId {
 export function stripFontMarkers(text: string): string {
   return text.replace(/\{\{\/?font(?::[\w-]+)?\}\}/g, '');
 }
+
+/**
+ * Strictly O(N) non-backtracking splitter for `{{font:id}}...{{/font}}` spans.
+ * Prevents quadratic regex backtracking on repeated unclosed `{{font:...}}` markers.
+ */
+export function splitFontSpans(
+  input: string,
+): Array<{ kind: 'text'; text: string } | { kind: 'font'; fontId: FontFamilyId; text: string }> {
+  const out: Array<{ kind: 'text'; text: string } | { kind: 'font'; fontId: FontFamilyId; text: string }> = [];
+  const openToken = '{{font:';
+  const closeToken = '{{/font}}';
+  let pos = 0;
+  let plainStart = 0;
+  let noMoreClose = false;
+
+  while (pos < input.length) {
+    const start = input.indexOf(openToken, pos);
+    if (start < 0) break;
+    const idEnd = input.indexOf('}}', start + openToken.length);
+    if (idEnd < 0) break;
+    const candidateId = input.slice(start + openToken.length, idEnd);
+    if (isFontFamilyId(candidateId) && !noMoreClose) {
+      const close = input.indexOf(closeToken, idEnd + 2);
+      if (close < 0) {
+        noMoreClose = true;
+      } else {
+        if (start > plainStart) out.push({ kind: 'text', text: input.slice(plainStart, start) });
+        out.push({ kind: 'font', fontId: candidateId, text: input.slice(idEnd + 2, close) });
+        pos = close + closeToken.length;
+        plainStart = pos;
+        continue;
+      }
+    }
+    pos = start + openToken.length;
+  }
+
+  if (plainStart < input.length) out.push({ kind: 'text', text: input.slice(plainStart) });
+  return out;
+}

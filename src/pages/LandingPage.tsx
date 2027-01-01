@@ -2,7 +2,7 @@ import { StudentPicker } from '../components/StudentPicker';
 import { loadProfile } from '../lib/storage';
 import type { Degree } from '../types';
 import {useDialogFocus} from '../components/DialogFocus'
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -72,16 +72,38 @@ const HeroTypewriter: React.FC = React.memo(() => {
 });
 HeroTypewriter.displayName = 'HeroTypewriter';
 
+function useInView(ref: React.RefObject<Element | null>, rootMargin = '120px'): boolean {
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  );
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) setVisible(entries[0].isIntersecting);
+      },
+      { rootMargin },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, rootMargin]);
+  return visible;
+}
+
 /* ============================================================================
    Live Animated Demo 1: Drag-and-Drop References Auto-Renumbering
    ============================================================================ */
 const ReferenceSwapDemo: React.FC = React.memo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef);
   const [swapped, setSwapped] = useState(false);
 
   useEffect(() => {
+    if (!inView) return;
     const id = window.setInterval(() => setSwapped((s) => !s), 2800);
     return () => window.clearInterval(id);
-  }, []);
+  }, [inView]);
 
   const firstRefNum = swapped ? 2 : 1;
   const secondRefNum = swapped ? 1 : 2;
@@ -97,7 +119,7 @@ const ReferenceSwapDemo: React.FC = React.memo(() => {
       ];
 
   return (
-    <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)]">
+    <div ref={rootRef} className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)]">
       <div className="flex items-center justify-between mb-4">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
           <ArrowUpDown className="w-3.5 h-3.5 text-[var(--accent)]" />
@@ -166,15 +188,18 @@ ReferenceSwapDemo.displayName = 'ReferenceSwapDemo';
    Live Animated Demo 2: Smart Persian Polish Morph
    ============================================================================ */
 const PolishDemo: React.FC = React.memo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef);
   const [polished, setPolished] = useState(false);
 
   useEffect(() => {
+    if (!inView) return;
     const id = window.setInterval(() => setPolished((p) => !p), 3200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [inView]);
 
   return (
-    <div className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)] flex flex-col justify-between">
+    <div ref={rootRef} className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.3)] flex flex-col justify-between">
       <div>
         <div className="flex items-center justify-between mb-4">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
@@ -254,18 +279,21 @@ PolishDemo.displayName = 'PolishDemo';
    Minimal Auto-Cycling Persian Font Showcase (name changes + text morphs)
    ============================================================================ */
 const FontShowcase: React.FC = React.memo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, '220px');
   const [idx, setIdx] = useState(0);
   const current = PERSIAN_FONTS[idx];
 
   useEffect(() => {
+    if (!inView) return;
     const id = window.setInterval(() => {
       setIdx((i) => (i + 1) % PERSIAN_FONTS.length);
     }, 2400);
     return () => window.clearInterval(id);
-  }, []);
+  }, [inView]);
 
   return (
-    <div className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-7 sm:px-8 sm:py-8 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.28)] text-center">
+    <div ref={rootRef} className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-7 sm:px-8 sm:py-8 shadow-[0_18px_45px_-28px_rgba(30,26,20,0.28)] text-center">
       <AnimatePresence mode="wait">
         <motion.div
           key={current.id}
@@ -326,18 +354,22 @@ const TABLE_SLIDES = [
 ];
 
 const TableShowcaseCard: React.FC = React.memo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef);
   const [slideIdx, setSlideIdx] = useState(0);
   const slide = TABLE_SLIDES[slideIdx];
 
   useEffect(() => {
+    if (!inView) return;
     const id = window.setInterval(() => {
       setSlideIdx((i) => (i + 1) % TABLE_SLIDES.length);
     }, 3000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [inView]);
 
   return (
     <motion.div
+      ref={rootRef}
       whileHover={{ y: -3 }}
       className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm flex flex-col justify-between"
     >
@@ -548,11 +580,11 @@ const SpellcheckDemo: React.FC = React.memo(() => {
         </div>
         <span className="leading-5">
           فعال در <strong>متن، مقاله و پروپوزال</strong> روی هر ۹ فونت · مبتنی بر{' '}
-          <a href="https://github.com/mallahyari/ghalatyab" target="_blank" rel="noreferrer" className="underline">
+          <a href="https://github.com/mallahyari/ghalatyab" target="_blank" rel="noopener noreferrer" className="underline">
             Ghalatyab
           </a>{' '}
           و{' '}
-          <a href="https://github.com/roshan-research/hazm" target="_blank" rel="noreferrer" className="underline">
+          <a href="https://github.com/roshan-research/hazm" target="_blank" rel="noopener noreferrer" className="underline">
             Hazm
           </a>
         </span>
@@ -572,19 +604,22 @@ const FOCUS_LINES = [
 ];
 
 const FocusModeDemo: React.FC = React.memo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef);
   const [focusActive, setFocusActive] = useState(true);
   const [activeIdx, setActiveIdx] = useState(1);
 
   useEffect(() => {
-    if (!focusActive) return;
+    if (!focusActive || !inView) return;
     const id = window.setInterval(() => {
       setActiveIdx((i) => (i + 1) % FOCUS_LINES.length);
     }, 2800);
     return () => window.clearInterval(id);
-  }, [focusActive]);
+  }, [focusActive, inView]);
 
   return (
     <motion.div
+      ref={rootRef}
       whileHover={{ y: -3 }}
       className="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-sm flex flex-col justify-between gap-4"
     >

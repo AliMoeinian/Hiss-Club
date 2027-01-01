@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 echo.
 echo   ========================================
-echo    HissClub  -  Local Launcher (v0.7.0)
+echo    HissClub  -  Local Launcher (v0.7.1)
 echo   ========================================
 echo.
 

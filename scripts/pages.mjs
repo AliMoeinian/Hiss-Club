@@ -108,7 +108,7 @@ function renderDocBody(slug, heading, lines, extra = '') {
     '</main>' +
     '<footer class="hiss-doc-footer">' +
     'ساخته‌شده با عشق برای همه کسانی که دوست دارن بنویسند. · ' +
-    '<a href="https://alimoeinian.top" target="_blank" rel="noreferrer">alimoeinian.top</a>' +
+    '<a href="https://alimoeinian.top" target="_blank" rel="noopener noreferrer">alimoeinian.top</a>' +
     '</footer>' +
     '</div>'
   );
@@ -185,7 +185,7 @@ render('welcome/', title, intro, '', 'noindex,follow');
 for (const [slug, [name, ...lines]] of Object.entries(pages)) {
   const extra =
     slug === 'contact'
-      ? '<div class="hiss-doc-cta-wrap"><a class="hiss-doc-cta" href="https://alimoeinian.top" target="_blank" rel="noreferrer">alimoeinian.top ↗</a></div>'
+      ? '<div class="hiss-doc-cta-wrap"><a class="hiss-doc-cta" href="https://alimoeinian.top" target="_blank" rel="noopener noreferrer">alimoeinian.top ↗</a></div>'
       : '';
   render(slug + '/', name + ' | هیس‌کلاب', lines[0], renderDocBody(slug, name, lines, extra));
 }

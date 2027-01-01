@@ -4,10 +4,14 @@ import type { WritingDoc, EditorSettings, StoredImage } from '../types';
 import { getImagesMap, extractImageIdsFromMarkdown } from './imageStore';
 import { downloadTextFile } from './storage';
 
-const id = z.string().regex(/^[\w-]{1,128}$/);
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const id = z
+  .string()
+  .regex(/^[\w-]{1,128}$/)
+  .refine((k) => !FORBIDDEN_KEYS.has(k));
 const text = z.string();
 const unique = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size === items.length;
-const entries = z.array(z.object({ id, text })).refine(unique);
+const entries = z.array(z.object({ id, text })).max(5000).refine(unique);
 const caption = { caption: text, captionPosition: z.enum(['top', 'bottom']).optional() };
 const table = z
   .object({
@@ -60,7 +64,7 @@ export const documents = z
         })
         .optional(),
       docMode: z.enum(['note', 'article']).optional(),
-      nodes: z.array(node).refine(unique).optional(),
+      nodes: z.array(node).max(20000).refine(unique).optional(),
       footnotes: entries.optional(),
       references: entries.optional(),
       ignoredWords: z.array(z.string().max(80)).max(500).optional(),
@@ -71,6 +75,7 @@ export const documents = z
     }),
   )
   .min(1)
+  .max(5000)
   .refine(unique);
 export const preferences = z.object({
   theme: z.enum(['cream', 'sepia', 'sage', 'sky', 'blush', 'paper', 'night', 'slate']),
@@ -114,7 +119,7 @@ const archive = z.object({
   createdAt: date,
   docs: documents,
   settings: preferences,
-  images: z.array(image).refine(unique),
+  images: z.array(image).max(2000).refine(unique),
 });
 export const limit = 100 * 1024 * 1024;
 export function mediaIds(docs: WritingDoc[]) {
@@ -178,13 +183,20 @@ export async function readBackup(file: File) {
       const fields = doc.proposal.fields;
       for (const [key, value] of Object.entries(fields))
         if (isMediaKey(key)) fields[key] = mapping.get(value) ?? '';
-    } else
-      doc.content = doc.content.replace(
-        /(!\[.*?\]\(hiss-img:)(img_\w+)\)/g,
-        (_, prefix, key) => prefix + mapping.get(key) + ')',
-      );
-    for (const n of doc.nodes ?? [])
-      if (n.type === 'image') n.src = 'hiss-img:' + mapping.get(n.src.slice(9));
+    } else {
+      doc.content = doc.content.replace(/\(hiss-img:(img_[a-zA-Z0-9_]+)\)/g, (_, key: string) => {
+        const next = mapping.get(key);
+        if (!next) throw Error('تصویر نامعتبر');
+        return `(hiss-img:${next})`;
+      });
+    }
+    for (const n of doc.nodes ?? []) {
+      if (n.type === 'image') {
+        const next = mapping.get(n.src.slice(9));
+        if (!next) throw Error('تصویر نامعتبر');
+        n.src = 'hiss-img:' + next;
+      }
+    }
   }
   return { ...parsed, missing: 0 };
 }

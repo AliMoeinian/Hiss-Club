@@ -75,14 +75,53 @@ async function compressImage(
   return { dataUrl, mime, width, height };
 }
 
+async function hasAllowedImageMagicBytes(file: File): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (head.length < 3) return false;
+  if (file.type === 'image/png') {
+    return (
+      head.length >= 8 &&
+      head[0] === 0x89 &&
+      head[1] === 0x50 &&
+      head[2] === 0x4e &&
+      head[3] === 0x47 &&
+      head[4] === 0x0d &&
+      head[5] === 0x0a &&
+      head[6] === 0x1a &&
+      head[7] === 0x0a
+    );
+  }
+  if (file.type === 'image/jpeg') {
+    return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  }
+  if (file.type === 'image/webp') {
+    return (
+      head.length >= 12 &&
+      head[0] === 0x52 &&
+      head[1] === 0x49 &&
+      head[2] === 0x46 &&
+      head[3] === 0x46 &&
+      head[8] === 0x57 &&
+      head[9] === 0x45 &&
+      head[10] === 0x42 &&
+      head[11] === 0x50
+    );
+  }
+  return false;
+}
+
 export async function saveImageFile(file: File): Promise<StoredImage> {
   if (file.size > 12 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
     throw new Error('فقط فایل‌های تصویری (PNG, JPG, WebP) پشتیبانی می‌شوند.');
   }
+  if (!(await hasAllowedImageMagicBytes(file))) {
+    throw new Error('محتوای فایل با قالب تصویر مجاز مطابقت ندارد.');
+  }
   const { dataUrl, mime, width, height } = await compressImage(file);
+  const safeName = file.name.replace(/[\x00-\x1f\x7f]+/g, '').trim().slice(0, 200) || 'image';
   const record: StoredImage = {
     id: genImgId(),
-    name: file.name,
+    name: safeName,
     mime,
     dataUrl,
     width,
@@ -130,16 +169,32 @@ export async function getImagesMap(ids: string[]): Promise<Record<string, Stored
 
 export function extractImageIdsFromMarkdown(markdown: string): string[] {
   const ids: string[] = [];
-  const re = /!\[.*?\]\(hiss-img:(img_[a-zA-Z0-9_]+)\)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(markdown)) !== null) {
-    ids.push(m[1]);
+  const marker = '](hiss-img:';
+  let pos = 0;
+  while (pos < markdown.length) {
+    const start = markdown.indexOf(marker, pos);
+    if (start < 0) break;
+    const idStart = start + marker.length;
+    const end = markdown.indexOf(')', idStart);
+    if (end < 0) break;
+    const candidate = markdown.slice(idStart, end);
+    if (/^img_[a-zA-Z0-9_]+$/.test(candidate)) {
+      // Ensure this `](hiss-img:...)` belongs to a Markdown image `![...]` on the same line
+      const lineStart = markdown.lastIndexOf('\n', start) + 1;
+      if (markdown.lastIndexOf('![', start) >= lineStart) {
+        ids.push(candidate);
+      }
+    }
+    pos = end + 1;
   }
   return ids;
 }
 
 export function dataUrlToUint8Array(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.split(',')[1] || '';
+  if (!/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(dataUrl)) {
+    throw new Error('داده تصویر نامعتبر است.');
+  }
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
   const bin = atob(base64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) {
