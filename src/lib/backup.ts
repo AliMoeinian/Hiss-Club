@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { WritingDoc, EditorSettings, StoredImage } from '../types';
 import { getImagesMap, extractImageIdsFromMarkdown } from './imageStore';
 import { downloadTextFile } from './storage';
+import { MAX_IGNORED_WORDS, MAX_IGNORED_WORD_LENGTH } from './spellcheck';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const id = z
@@ -67,7 +68,7 @@ export const documents = z
       nodes: z.array(node).max(20000).refine(unique).optional(),
       footnotes: entries.optional(),
       references: entries.optional(),
-      ignoredWords: z.array(z.string().max(80)).max(500).optional(),
+      ignoredWords: z.array(z.string().max(MAX_IGNORED_WORD_LENGTH)).max(MAX_IGNORED_WORDS).optional(),
       pinned: z.boolean(),
       wordGoal: z.number().nonnegative(),
       createdAt: date,

@@ -166,7 +166,7 @@ export const SpellcheckPanel: React.FC<SpellcheckPanelProps> = ({
               ) : loading && issues.length === 0 ? (
                 <div className="py-12 flex flex-col items-center gap-2 text-xs text-[var(--ink-muted)]">
                   <Loader2 className="w-5 h-5 animate-spin text-[var(--accent)]" />
-                  <span>در حال بارگذاری واژه‌نامه محلی…</span>
+                  <span>در حال بررسی متن…</span>
                 </div>
               ) : issues.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-2">

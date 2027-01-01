@@ -34,6 +34,32 @@ test('landing SpellcheckDemo is interactive and fetches zero /spell/ assets', as
   expect(spellRequests).toEqual([]);
 });
 
+test('spellcheck highlights a typo after a line break and clears stale results on edit', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#start input').fill('آزمایش');
+  await page.locator('#start button').click();
+  await page.getByTitle('نوشته جدید', { exact: true }).first().click();
+  const ed = page.locator('[contenteditable=true]').first();
+  await ed.click();
+  await page.keyboard.insertText('کتاب\nگزاشتم');
+  await expect(ed).toHaveText(/کتاب\nگزاشتم/, { useInnerText: true });
+  await page.keyboard.press('Control+Shift+S');
+  const panel = page.getByRole('dialog', { name: 'غلط‌یاب هوشمند محلی' });
+  await panel.getByLabel('فعال‌سازی غلط‌یاب زنده').check();
+  await expect(panel).toContainText('گزاشتم');
+  if (await page.evaluate(() => Boolean(CSS.highlights))) {
+    await expect.poll(() => page.evaluate(() =>
+      Array.from(CSS.highlights.get('hiss-spell-error') ?? [], range => range.toString()),
+    )).toContain('گزاشتم');
+  }
+  await panel.getByRole('button', { name: 'گذاشتم', exact: true }).click();
+  await expect(ed).toContainText('گذاشتم');
+  await expect(panel).not.toContainText('گزاشتم');
+  await expect(page.getByText('ذخیره شد ✓')).toBeVisible({ timeout: 7500 });
+  await page.reload();
+  await expect(ed).toHaveText(/کتاب\nگذاشتم/, { useInnerText: true });
+});
+
 test('v0.7.0 spellcheck works in Note mode: lazy-load, title check, batch fix, Undo, ignore chip & night theme', async ({ page }) => {
   const spellRequests: string[] = [];
   const external: string[] = [];

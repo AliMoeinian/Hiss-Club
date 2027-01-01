@@ -99,6 +99,12 @@ function serializeEditable(el: HTMLElement, listDepth = 0): string {
       } else if (elem.dataset?.fontId && isFontFamilyId(elem.dataset.fontId)) {
         const inner = serializeEditable(elem, listDepth);
         out += inner ? `{{font:${elem.dataset.fontId}}}${inner}{{/font}}` : '';
+      } else if (tag === 'DIV' || tag === 'P') {
+        // Browsers may represent a pasted line as a block instead of a BR.
+        if (out && !out.endsWith('\n')) out += '\n';
+        const emptyLine = elem.childNodes.length === 1 && elem.firstChild?.nodeName === 'BR';
+        if (!emptyLine) out += serializeEditable(elem, listDepth);
+        if (elem.nextSibling && (emptyLine || !out.endsWith('\n'))) out += '\n';
       } else if (tag === 'BR') {
         out += '\n';
       } else if (tag === 'STRONG' || tag === 'B') {
@@ -1384,8 +1390,12 @@ export const RichBlockEditor = React.forwardRef<RichBlockEditorHandle, RichBlock
         if (!block) continue;
         const segments: Array<{ node: Text; start: number; end: number }> = [];
         let combined = '';
-        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (n instanceof Element) {
+            if (n.matches('br,div,p,li,[data-fn-id],[data-ref-id]')) combined += '\n';
+            continue;
+          }
           const parentEl = n.parentElement;
           if (parentEl?.closest('[data-fn-id],[data-ref-id]')) continue;
           const t = n.textContent || '';

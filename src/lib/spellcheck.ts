@@ -212,6 +212,9 @@ for (const [k, v] of Object.entries(COLLOQUIAL_MAP)) {
 delete COLLOQUIAL_MAP['بده'];
 
 // Normalize Arabic diacritics and presentation forms to canonical bare Persian
+export const MAX_IGNORED_WORDS = 500;
+export const MAX_IGNORED_WORD_LENGTH = 80;
+
 export function barePersian(w: string): string {
   return w
     .replace(/[\u064b-\u0655\u0670]/g, '')

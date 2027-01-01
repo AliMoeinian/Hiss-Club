@@ -45,7 +45,12 @@ export function useSpellcheck(
   }, [enabled]);
 
   useEffect(() => {
+    // Invalidate the previous result before the debounce, including on document switches.
+    const reqId = ++reqIdRef.current;
     if (!enabled) return;
+    setIssues([]);
+    setError('');
+    setLoading(true);
 
     const timer = window.setTimeout(() => {
       if (!workerRef.current) {
@@ -67,18 +72,20 @@ export function useSpellcheck(
             }
           };
           worker.onerror = () => {
+            if (workerRef.current !== worker) return;
+            worker.terminate();
+            workerRef.current = null;
             setLoading(false);
             setError('اجرای پردازشگر غلط‌یاب ممکن نشد.');
           };
           workerRef.current = worker;
         } catch {
+          setLoading(false);
           setError('مرورگر از غلط‌یاب پس‌زمینه پشتیبانی نمی‌کند.');
           return;
         }
       }
 
-      const reqId = ++reqIdRef.current;
-      setLoading(true);
       workerRef.current.postMessage({
         type: 'check',
         reqId,

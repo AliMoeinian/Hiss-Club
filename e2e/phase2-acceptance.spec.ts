@@ -117,7 +117,7 @@ test('B03 exports multi-page night-theme A4 PDF with a table in the source', asy
   await expect(title(page)).toHaveValue('آزمون PDF چندصفحه‌ای');
 });
 
-test('B04 viewports (320-1440 + short landscape) and four theme contrast ratios', async ({ page }) => {
+test('B04 viewports (320-1440 + short landscape) and eight theme contrast ratios', async ({ page }) => {
   await enter(page);
   await createDoc(page, 'آزمون واکنش‌گرایی');
   await page.getByRole('button', { name: 'نوشتن مقاله' }).first().click();
@@ -136,9 +136,10 @@ test('B04 viewports (320-1440 + short landscape) and four theme contrast ratios'
     expect(overflow, `overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
   }
 
-  // Verify all 4 themes have >= 4.5 contrast between --ink and --bg
+  // Verify every theme has >= 4.5 contrast between --ink and --bg
+  const themes = ['cream', 'sepia', 'sage', 'sky', 'blush', 'paper', 'night', 'slate'];
   await page.setViewportSize({ width: 1280, height: 760 });
-  const contrasts = await page.evaluate(() => {
+  const contrasts = await page.evaluate((themes) => {
     const lum = (hex: string) => {
       const expanded = hex.trim().replace(/^#([a-f0-9])([a-f0-9])([a-f0-9])$/i, '#$1$1$2$2$3$3');
       const m = expanded.match(/^#?([0-9a-f]{6})$/i);
@@ -151,7 +152,7 @@ test('B04 viewports (320-1440 + short landscape) and four theme contrast ratios'
       return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
     };
     const res: Record<string, number> = {};
-    for (const theme of ['cream', 'sage', 'paper', 'night']) {
+    for (const theme of themes) {
       document.documentElement.setAttribute('data-theme', theme);
       const cs = getComputedStyle(document.documentElement);
       const l1 = lum(cs.getPropertyValue('--ink'));
@@ -163,8 +164,8 @@ test('B04 viewports (320-1440 + short landscape) and four theme contrast ratios'
     }
     document.documentElement.setAttribute('data-theme', 'cream');
     return res;
-  });
-  expect(Object.keys(contrasts)).toEqual(['cream', 'sage', 'paper', 'night']);
+  }, themes);
+  expect(Object.keys(contrasts)).toEqual(themes);
   for (const [theme, ratio] of Object.entries(contrasts)) {
     expect(ratio, `contrast for ${theme}`).toBeGreaterThanOrEqual(4.5);
   }

@@ -1,5 +1,6 @@
 import {
   createSpellEngine,
+  MAX_IGNORED_WORDS,
   type GhalatyabRules,
   type SpellDict,
   type SpellEngine,
@@ -57,7 +58,7 @@ self.onmessage = async (event: MessageEvent<CheckRequest>) => {
   }
   const safeBlocks = msg.blocks.slice(0, 2000);
   const safeIgnored = Array.isArray(msg.ignoredWords)
-    ? msg.ignoredWords.filter((w): w is string => typeof w === 'string').slice(0, 500)
+    ? msg.ignoredWords.filter((w): w is string => typeof w === 'string').slice(0, MAX_IGNORED_WORDS)
     : [];
   const informalMode = Boolean(msg.informalMode);
   try {

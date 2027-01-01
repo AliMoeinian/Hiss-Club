@@ -41,7 +41,9 @@ import { BrandLogo } from '../components/BrandLogo';
 import { RichBlockEditor, type RichBlockEditorHandle } from '../components/RichBlockEditor';
 import { SpellcheckPanel } from '../components/SpellcheckPanel';
 import { useSpellcheck, type SpellBlockInput } from '../lib/useSpellcheck';
-import { applyBatchSpellFixes, applySpellFix, barePersian, type SpellIssue } from '../lib/spellcheck';
+import {
+  applyBatchSpellFixes, applySpellFix, barePersian, MAX_IGNORED_WORDS, MAX_IGNORED_WORD_LENGTH, type SpellIssue,
+} from '../lib/spellcheck';
 import { DocumentsDrawer } from '../components/DocumentsDrawer';
 import { ShareExportModal } from '../components/ShareExportModal';
 import { SettingsPopover } from '../components/SettingsPopover';
@@ -1958,6 +1960,14 @@ const Workspace:React.FC<WriterPageProps & {initial:Library}>=({
         onIgnoreWord={(word: string) => {
           const norm = barePersian(word.trim());
           if (!norm || ignoredWords.includes(norm)) return;
+          if (norm.length > MAX_IGNORED_WORD_LENGTH) {
+            showToast(`حداکثر طول واژه برای نادیده گرفتن ${toPersianDigits(MAX_IGNORED_WORD_LENGTH)} نویسه است.`);
+            return;
+          }
+          if (ignoredWords.length >= MAX_IGNORED_WORDS) {
+            showToast('فهرست نادیده‌گرفته‌ها پر است. ابتدا یک واژه را از فهرست حذف کنید.');
+            return;
+          }
           updateActiveMeta({ ignoredWords: [...ignoredWords, norm] });
           showToast(`«${word}» برای این سند نادیده گرفته شد.`);
         }}
